@@ -21,6 +21,8 @@ import styles from './MyMeetPreview.styles';
 import Avatar from '@components/Avatar';
 import useSwipeTabs from '@hooks/useSwipeTabs';
 import MeetDetailInfoModal from '@components/modals/Meet/MeetDetailInfoModal';
+import RichIntroContent from '@components/RichIntroContent';
+import {isSupportedIntroContent} from '@utils/introContent';
 
 import ChevronLeft from '@assets/images/chevron_left_white.svg';
 import ChevronRight from '@assets/images/chevron_right_gray.svg';
@@ -121,6 +123,7 @@ const MyMeetPreview = () => {
     partyTags,
     description,
     events,
+    introContent,
     partySchedule,
     snackTags,
     snackInfo,
@@ -295,7 +298,9 @@ const MyMeetPreview = () => {
     if (tabKey === 'intro') {
       return (
         <View style={styles.tabContent}>
-          {eventList.length === 0
+          {isSupportedIntroContent(introContent)
+            ? <RichIntroContent document={introContent.document} />
+            : eventList.length === 0
             ? renderEmptyInfo()
             : eventList.map((ev, evIndex) => {
                 const images = toArray(ev?.partyEventImageUrls);

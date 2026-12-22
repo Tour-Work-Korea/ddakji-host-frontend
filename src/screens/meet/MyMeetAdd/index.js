@@ -73,6 +73,8 @@ const MyMeetAdd = () => {
 
     // 이벤트 소개글(모달)
     partyEvents: [], // [{ eventName, eventDescription, partyEventImageUrls:[] }]
+    introContent: null,
+    introContentTouched: false,
 
     // 상세 안내(페이지)
     detailSchedule: '',
@@ -252,6 +254,8 @@ const MyMeetAdd = () => {
               announcement: item?.announcement ?? '',
             }))
             : [],
+          introContent: data?.introContent ?? null,
+          introContentTouched: isReuseMode && !!data?.introContent,
           partyEvents: Array.isArray(data?.partyEvents)
             ? data.partyEvents.map(item => ({
               eventName: item?.eventName ?? '',
@@ -302,7 +306,7 @@ const MyMeetAdd = () => {
       } catch (err) {
         Toast.show({
           type: 'error',
-          text1: err?.response?.data?.message || err.message,
+          text1: err?.response?.data?.originalMessage || err?.response?.data?.message || err?.response?.data?.error || err.message,
           position: 'top',
           visibilityTime: 2000,
         });
@@ -447,24 +451,8 @@ const MyMeetAdd = () => {
     setDirectionsModalVisible(false);
   };
 
-  // 이벤트 소개글 모달에서 "적용"
-  // payload: { partyEvents: [{eventName, eventDescription, partyEventImageUrls: string[]}|string] }
-  const onSelectEvent = ({ partyEvents }) => {
-    const normalized = Array.isArray(partyEvents)
-      ? partyEvents
-        .map(e => {
-          if (typeof e === 'string') {
-            return { eventName: e, eventDescription: '', partyEventImageUrls: [] };
-          }
-          return {
-            eventName: e?.eventName ?? '',
-            eventDescription: e?.eventDescription ?? '',
-            partyEventImageUrls: Array.isArray(e?.partyEventImageUrls) ? e.partyEventImageUrls : [],
-          };
-        })
-        .filter(e => e.eventName.trim() !== '')
-      : [];
-    setParty(p => ({ ...p, partyEvents: normalized }));
+  const onSelectEvent = ({ introContent }) => {
+    setParty(p => ({...p, introContent, introContentTouched: true}));
     setEventModalVisible(false);
   };
 
@@ -513,7 +501,7 @@ const MyMeetAdd = () => {
     ));
   const isAnnouncementsDone =
     Array.isArray(party.partyAnnouncements) && party.partyAnnouncements.length > 0;
-  const isEventDone = Array.isArray(party.partyEvents) && party.partyEvents.length > 0;
+  const isEventDone = !!party.introContent || (Array.isArray(party.partyEvents) && party.partyEvents.length > 0);
   const isDetailDone = isNonEmpty(party.detailSchedule);
   const isRulesDone = Array.isArray(party.rules) && party.rules.length > 0;
   const isWayDone =
@@ -572,14 +560,6 @@ const MyMeetAdd = () => {
           .filter(item => item.announcement !== '')
         : [],
 
-      // 이벤트 소개글(모달)
-      partyEvents:
-        (party.partyEvents || []).map(e => ({
-          eventName: e.eventName,
-          eventDescription: e.eventDescription,
-          partyEventImageUrls: Array.isArray(e.partyEventImageUrls) ? e.partyEventImageUrls : [],
-        })),
-
       // 상세 안내(페이지)
       detailSchedule: isNonEmpty(party.detailSchedule) ? party.detailSchedule : undefined,
       snackTagList: Array.isArray(party.snackTagList)
@@ -616,6 +596,10 @@ const MyMeetAdd = () => {
       pruned[k] = v;
     });
 
+    if ((!isServerEditMode && party.introContent) || party.introContentTouched) {
+      pruned.introContent = party.introContent;
+    }
+
     return pruned;
   };
 
@@ -636,6 +620,7 @@ const MyMeetAdd = () => {
         ? event.partyEventImageUrls
         : [],
     })),
+    introContent: party.introContent,
     partySchedule: party.detailSchedule,
     snackTags: party.snackTagList,
     snackInfo: party.snacks || party.extraInfo,
@@ -689,7 +674,7 @@ const MyMeetAdd = () => {
     } catch (err) {
       Toast.show({
         type: 'error',
-        text1: err?.response?.data?.message || err.message,
+        text1: err?.response?.data?.originalMessage || err?.response?.data?.message || err?.response?.data?.error || err.message,
         position: 'top',
         visibilityTime: 2000,
       });
@@ -781,7 +766,7 @@ const MyMeetAdd = () => {
 
           {renderSectionRow({
             title: '소개글',
-            description: '사진과 함께 자유롭게 작성해 보세요',
+            description: '',
             done: isEventDone,
             onPress: () => setEventModalVisible(true),
           })}
@@ -923,6 +908,7 @@ const MyMeetAdd = () => {
         shouldResetOnClose={eventModalReset}
         onClose={() => setEventModalVisible(false)}
         onSelect={onSelectEvent}
+        initialIntroContent={party.introContent}
         initialEvents={party.partyEvents}
       />
     </View>
