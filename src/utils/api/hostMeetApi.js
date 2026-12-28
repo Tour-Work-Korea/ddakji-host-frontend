@@ -25,6 +25,15 @@ const hostMeetApi = {
   getTemplateDailyParties: (templateId) =>
     api.get(`/host/parties/templates/${templateId}/daily`),
 
+  getTemplateReviews: (templateId, params, signal) =>
+    api.get(`/host/parties/templates/${templateId}/reviews`, {params, signal}),
+
+  postReviewReply: (reviewId, reply) =>
+    api.post(`/host/party-reviews/${reviewId}/replies`, {reply}),
+
+  requestReviewDeletion: (reviewId, reason) =>
+    api.post(`/host/party-reviews/${reviewId}/delete-requests`, {reason}),
+
   // 파티 공고 등록
   createParty: (data) =>
     api.post('/host/parties/templates', data),

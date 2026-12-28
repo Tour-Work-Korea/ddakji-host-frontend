@@ -56,6 +56,7 @@ const GuesthouseManagement = () => {
     ? route.params.initialTab
     : HOME_TAB;
   const routeInitialChip = route.params?.initialChip;
+  const reviewNotificationOpenedAt = route.params?.reviewNotificationOpenedAt;
   const routePartyId = route.params?.partyId;
   const routePartyTemplateId = route.params?.templateId;
   const routePartyReservationId = route.params?.reservationId;
@@ -105,7 +106,7 @@ const GuesthouseManagement = () => {
     if (tabs.includes(routeInitialTab)) {
       setActiveTab(routeInitialTab);
     }
-  }, [routeInitialTab]);
+  }, [routeInitialTab, reviewNotificationOpenedAt]);
 
   useEffect(() => {
     if (!guesthouseProfiles.length) {
@@ -463,6 +464,7 @@ const GuesthouseManagement = () => {
         />
       ) : activeTab === INFO_TAB ? (
         <GuesthouseInfo
+          key={reviewNotificationOpenedAt ?? 'guesthouse-info'}
           guesthouseDetail={guesthouseDetail}
           thumbnailImage={thumbnailImage}
           businessName={businessName}
@@ -482,7 +484,9 @@ const GuesthouseManagement = () => {
         <PartyInfo guesthouseId={effectiveGuesthouseId} />
       ) : activeTab === PARTY_RESERVATION_TAB ? (
         <PartyReservation
+          key={reviewNotificationOpenedAt ?? 'party-reservation'}
           guesthouseId={effectiveGuesthouseId}
+          initialChip={routeInitialChip}
           initialTemplateId={routePartyTemplateId}
           initialPartyId={routePartyId}
           initialReservationId={routePartyReservationId}

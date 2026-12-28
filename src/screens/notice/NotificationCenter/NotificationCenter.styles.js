@@ -2,6 +2,8 @@ import {StyleSheet} from 'react-native';
 
 import {COLORS} from '@constants/colors';
 
+const TITLE_LINE_HEIGHT = 26;
+
 export default StyleSheet.create({
   container: {
     flex: 1,
@@ -45,11 +47,14 @@ export default StyleSheet.create({
     color: COLORS.grayscale_800,
     marginRight: 4,
   },
+  chipScroll: {
+    flexGrow: 0,
+    marginTop: 12,
+  },
   chipRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    marginTop: 12,
     gap: 8,
   },
   actionRow: {
@@ -59,6 +64,7 @@ export default StyleSheet.create({
     marginBottom: 2,
   },
   chip: {
+    flexShrink: 0,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 100,
@@ -91,11 +97,27 @@ export default StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 34,
   },
+  skeletonIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.grayscale_200,
+  },
+  skeletonLine: {
+    borderRadius: 4,
+    marginBottom: 6,
+    backgroundColor: COLORS.grayscale_200,
+  },
   iconWrap: {
+    width: 24,
+    height: TITLE_LINE_HEIGHT,
     marginRight: 12,
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  reviewIconWrap: {
+    transform: [{translateY: 3}],
   },
   statusBadge: {
     position: 'absolute',
@@ -119,7 +141,7 @@ export default StyleSheet.create({
   },
   notificationTitle: {
     color: COLORS.grayscale_800,
-    lineHeight: 26,
+    lineHeight: TITLE_LINE_HEIGHT,
     marginBottom: 4,
   },
   notificationTitleRead: {

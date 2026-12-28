@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  ActivityIndicator,
   Modal,
   ScrollView,
   Text,
@@ -17,9 +16,11 @@ import CheckIcon from '@assets/images/check_orange.svg';
 import ChevronRightIcon from '@assets/images/chevron_right_orange.svg';
 import ReservationCheck from './ReservationCheck';
 import Settings from './Settings';
+import PartyReviewList from './PartyReviewList';
 import styles from './PartyReservation.styles';
 
-const chips = ['신청 관리', '설정'];
+const REVIEW_CHIP = '리뷰 관리';
+const chips = ['신청 관리', '설정', REVIEW_CHIP];
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
 const formatPartyDate = value => {
@@ -75,13 +76,17 @@ const getPartyStatusLabel = value => {
 
 const PartyReservation = ({
   guesthouseId,
+  initialChip,
   initialTemplateId,
   initialPartyId,
   initialReservationId,
 }) => {
-  const [activeChip, setActiveChip] = useState(chips[0]);
+  const opensReviewTab = initialChip === REVIEW_CHIP;
+  const [activeChip, setActiveChip] = useState(opensReviewTab ? REVIEW_CHIP : chips[0]);
   const [partyTemplates, setPartyTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState(null);
+  const [reviewTemplates, setReviewTemplates] = useState([]);
+  const [reviewTemplateId, setReviewTemplateId] = useState(null);
   const [isTemplateLoading, setIsTemplateLoading] = useState(true);
   const [isPartySelectorOpen, setIsPartySelectorOpen] = useState(false);
   const [applicationType, setApplicationType] = useState(null);
@@ -95,6 +100,8 @@ const PartyReservation = ({
     let isMounted = true;
 
     const fetchPartyTemplates = async () => {
+      setReviewTemplates([]);
+      setReviewTemplateId(null);
       if (!guesthouseId) {
         setPartyTemplates([]);
         setSelectedTemplateId(null);
@@ -147,6 +154,13 @@ const PartyReservation = ({
         const manageableTemplates = getManageablePartyTemplates(resolvedTemplates);
 
         setPartyTemplates(manageableTemplates);
+        setReviewTemplates(resolvedTemplates);
+        if (opensReviewTab) {
+          const notifiedTemplate = resolvedTemplates.find(
+            template => String(template.templateId) === String(initialTemplateId),
+          );
+          setReviewTemplateId(notifiedTemplate?.templateId ?? null);
+        }
         setSelectedTemplateId(prev => {
           const notifiedTemplateExists = manageableTemplates.some(
             template =>
@@ -182,7 +196,7 @@ const PartyReservation = ({
     return () => {
       isMounted = false;
     };
-  }, [guesthouseId, initialTemplateId]);
+  }, [guesthouseId, initialTemplateId, opensReviewTab]);
 
   const selectedTemplate = partyTemplates.find(
     template => String(template.templateId) === String(selectedTemplateId),
@@ -302,10 +316,11 @@ const PartyReservation = ({
   ]);
 
   useEffect(() => {
+    const templates = opensReviewTab ? reviewTemplates : partyTemplates;
     if (
       !initialPartyId ||
       initialTemplateId ||
-      !partyTemplates.length ||
+      !templates.length ||
       String(resolvedNotificationPartyRef.current) === String(initialPartyId)
     ) {
       return;
@@ -315,7 +330,7 @@ const PartyReservation = ({
 
     const resolveNotificationParty = async () => {
       const results = await Promise.all(
-        partyTemplates.map(async template => {
+        templates.map(async template => {
           try {
             const response = await hostMeetApi.getTemplateDailyParties(
               template.templateId,
@@ -345,7 +360,11 @@ const PartyReservation = ({
       }
 
       resolvedNotificationPartyRef.current = initialPartyId;
-      setSelectedTemplateId(matched.template.templateId);
+      if (opensReviewTab) {
+        setReviewTemplateId(matched.template.templateId);
+      } else {
+        setSelectedTemplateId(matched.template.templateId);
+      }
     };
 
     resolveNotificationParty();
@@ -353,7 +372,7 @@ const PartyReservation = ({
     return () => {
       isMounted = false;
     };
-  }, [initialPartyId, initialTemplateId, partyTemplates]);
+  }, [initialPartyId, initialTemplateId, opensReviewTab, partyTemplates, reviewTemplates]);
 
   const handleUpdateDailyParty = updates => {
     if (!selectedPartyId) {
@@ -379,9 +398,17 @@ const PartyReservation = ({
       ),
     );
   };
+  const isReviewTab = activeChip === REVIEW_CHIP;
+  const selectorTemplates = isReviewTab ? reviewTemplates : partyTemplates;
+  const selectorTemplate = isReviewTab
+    ? reviewTemplates.find(template => template.templateId === reviewTemplateId) ??
+      reviewTemplates.find(template => String(template.templateId) === String(selectedTemplateId)) ??
+      reviewTemplates[0]
+    : selectedTemplate;
+
   return (
     <View style={styles.container}>
-      {!isTemplateLoading && selectedTemplate ? (
+      {!isTemplateLoading && selectorTemplate ? (
         <View style={styles.partySelector}>
           <Text style={[FONTS.fs_12_medium, styles.sectionLabel]}>
             현재 관리 중인 콘텐츠
@@ -390,7 +417,7 @@ const PartyReservation = ({
             activeOpacity={0.8}
             style={styles.partyManagementCard}
             onPress={() => {
-              if (partyTemplates.length > 1) {
+              if (selectorTemplates.length > 1) {
                 setIsPartySelectorOpen(true);
               }
             }}>
@@ -398,9 +425,9 @@ const PartyReservation = ({
               <Text
                 numberOfLines={1}
                 style={[FONTS.fs_16_semibold, styles.selectedPartyTitle]}>
-                {selectedTemplate?.partyTitle || '콘텐츠를 선택해주세요'}
+                {selectorTemplate.partyTitle || '콘텐츠를 선택해주세요'}
               </Text>
-              {effectiveApplicationType ? (
+              {!isReviewTab && effectiveApplicationType ? (
                 <View style={styles.applicationTypeBadge}>
                   <Text
                     style={[
@@ -412,7 +439,7 @@ const PartyReservation = ({
                 </View>
               ) : null}
             </View>
-            {partyTemplates.length > 1 ? (
+            {selectorTemplates.length > 1 ? (
               <View style={styles.changePartyButton}>
                 <Text style={[FONTS.fs_12_medium, styles.changePartyText]}>
                   변경
@@ -424,7 +451,7 @@ const PartyReservation = ({
         </View>
       ) : null}
 
-      {isAdvanceApplication && dailyParties.length > 0 ? (
+      {!isReviewTab && isAdvanceApplication && dailyParties.length > 0 ? (
         <View style={styles.dateSelectorSection}>
           <Text style={[FONTS.fs_12_medium, styles.dateSelectorLabel]}>
             관리할 날짜
@@ -482,18 +509,9 @@ const PartyReservation = ({
       ) : null}
 
       {isTemplateLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color={COLORS.primary_orange} />
-        </View>
-      ) : !selectedTemplate ? (
-        <View style={styles.emptyContainer}>
-          <Text style={[FONTS.fs_16_semibold, styles.emptyTitle]}>
-            관리할 콘텐츠가 없습니다
-          </Text>
-          <Text style={[FONTS.fs_14_regular, styles.emptyDescription]}>
-            콘텐츠 정보에서 참여 신청을 켜면{'\n'}신청 현황과 날짜별 설정을
-            관리할 수 있어요.
-          </Text>
+        <View style={styles.partySelector} accessible accessibilityLabel="콘텐츠를 불러오는 중">
+          <View style={{width: 100, height: 14, borderRadius: 4, backgroundColor: COLORS.grayscale_200}} />
+          <View style={[styles.partyManagementCard, {height: 56, backgroundColor: COLORS.grayscale_100}]} />
         </View>
       ) : (
         <>
@@ -504,20 +522,32 @@ const PartyReservation = ({
                 activeOpacity={0.8}
                 style={[styles.chip, activeChip === chip && styles.chipActive]}
                 onPress={() => setActiveChip(chip)}>
-                <Text
-                  style={[
-                    FONTS.fs_14_medium,
-                    activeChip === chip
-                      ? styles.chipTextActive
-                      : styles.chipText,
-                  ]}>
+                <Text style={[
+                  FONTS.fs_14_medium,
+                  activeChip === chip ? styles.chipTextActive : styles.chipText,
+                ]}>
                   {chip}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
-
-          {activeChip === chips[0] ? (
+          {isReviewTab && selectorTemplate ? (
+            <PartyReviewList
+              key={selectorTemplate.templateId}
+              templateId={selectorTemplate.templateId}
+            />
+          ) : !selectorTemplate ? (
+            <View style={styles.emptyContainer}>
+              <Text style={[FONTS.fs_16_semibold, styles.emptyTitle]}>
+                관리할 콘텐츠가 없습니다
+              </Text>
+              <Text style={[FONTS.fs_14_regular, styles.emptyDescription]}>
+                {isReviewTab
+                  ? '등록된 콘텐츠가 있으면 콘텐츠별 리뷰를 확인할 수 있어요.'
+                  : '콘텐츠 정보에서 참여 신청을 켜면\n신청 현황과 날짜별 설정을 관리할 수 있어요.'}
+              </Text>
+            </View>
+          ) : activeChip === chips[0] ? (
             <ReservationCheck
               key={`reservation-${selectedTemplateId}`}
               guesthouseId={guesthouseId}
@@ -559,17 +589,19 @@ const PartyReservation = ({
                     관리할 콘텐츠 선택
                   </Text>
                   <Text style={[FONTS.fs_12_medium, styles.modalDescription]}>
-                    신청 중인 콘텐츠와 종료된 이벤트를 확인할 수 있어요
+                    {isReviewTab
+                      ? '리뷰를 확인할 콘텐츠를 선택해 주세요'
+                      : '신청 중인 콘텐츠와 종료된 이벤트를 확인할 수 있어요'}
                   </Text>
                 </View>
 
                 <ScrollView
                   style={styles.partyOptionScroll}
                   showsVerticalScrollIndicator={false}>
-                  {partyTemplates.map(template => {
+                  {selectorTemplates.map(template => {
                     const isSelected =
                       String(template.templateId) ===
-                      String(selectedTemplateId);
+                      String(selectorTemplate?.templateId);
                     return (
                       <TouchableOpacity
                         key={String(template.templateId)}
@@ -579,7 +611,11 @@ const PartyReservation = ({
                           isSelected && styles.partyOptionSelected,
                         ]}
                         onPress={() => {
-                          setSelectedTemplateId(template.templateId);
+                          if (isReviewTab) {
+                            setReviewTemplateId(template.templateId);
+                          } else {
+                            setSelectedTemplateId(template.templateId);
+                          }
                           setIsPartySelectorOpen(false);
                         }}>
                         <Text

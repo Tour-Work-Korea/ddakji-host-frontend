@@ -10,11 +10,23 @@ import NoticeIcon from '@assets/images/noti_notice.svg';
 import PartyConfirmedIcon from '@assets/images/noti_party_confirmed.svg';
 import PartyCancelledIcon from '@assets/images/noti_party_cancelled.svg';
 import StaffIcon from '@assets/images/noti_staff.svg';
+import ReviewIcon from '@assets/images/noti_review.svg';
+import SettlementIcon from '@assets/images/bank_gray.svg';
 
 import styles from './NotificationCenter.styles';
 
 const renderLeadingIcon = item => {
   const isCancelled = item.status === 'cancelled';
+  const CategoryIcon = item.type === 'review' ? ReviewIcon :
+    item.type === 'settlement' ? SettlementIcon : null;
+
+  if (CategoryIcon) {
+    return (
+      <View style={[styles.iconWrap, item.type === 'review' && styles.reviewIconWrap]}>
+        <CategoryIcon width={24} height={24} />
+      </View>
+    );
+  }
 
   if (item.type === 'notice') {
     return (

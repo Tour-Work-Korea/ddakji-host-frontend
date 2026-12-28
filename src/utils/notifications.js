@@ -4,6 +4,7 @@ import DeviceInfo from 'react-native-device-info';
 
 import useUserStore from '@stores/userStore';
 import notificationApi from '@utils/api/notificationApi';
+import hostMeetApi from '@utils/api/hostMeetApi';
 import {navigate, navigationRef} from '@utils/navigationService';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -41,6 +42,11 @@ const normalizeNotificationPayload = notification => {
 
 const normalizeNotificationType = payload =>
   String(payload?.type || payload?.targetType || '').toUpperCase();
+
+const isReviewNotification = data =>
+  [data.type, data.targetType].some(value =>
+    String(value ?? '').toUpperCase().includes('REVIEW'),
+  );
 
 const getFallbackGuesthouseId = () => {
   const {hostProfile, selectedGuesthouseId} = useUserStore.getState();
@@ -243,7 +249,9 @@ export const resolveNotificationTarget = notification => {
     normalizeNumber(data.partyTemplateId) ??
     normalizeNumber(data.targetTemplateId);
   const reviewId =
-    normalizeNumber(data.reviewId) ?? normalizeNumber(data.targetReviewId);
+    normalizeNumber(data.reviewId) ??
+    normalizeNumber(data.targetReviewId) ??
+    normalizeNumber(data.partyReviewId);
   const batchId =
     normalizeNumber(data.batchId) ?? normalizeNumber(data.settlementId);
   const applicationId =
@@ -254,6 +262,31 @@ export const resolveNotificationTarget = notification => {
 
   const notificationLocalDate = getNotificationLocalDate(data);
   const todayLocalDate = getTodayLocalDate();
+
+  if (isReviewNotification(data)) {
+    const isPartyReview =
+      isPartyNotification ||
+      /PARTY|MEET|CONTENT/i.test(String(data.targetType ?? '')) ||
+      templateId != null ||
+      partyId != null ||
+      data.partyReviewId != null;
+
+    if (!isPartyReview && fallbackGuesthouseId == null) {
+      return {kind: 'screen', value: 'MyGuesthouseReview'};
+    }
+
+    return {
+      kind: 'screen',
+      value: 'GuesthouseManagement',
+      params: {
+        guesthouseId: fallbackGuesthouseId,
+        initialTab: isPartyReview ? '콘텐츠 관리' : '게하 정보',
+        initialChip: '리뷰 관리',
+        reviewId,
+        ...(isPartyReview ? {partyId, templateId} : {}),
+      },
+    };
+  }
 
   // A concrete notice takes precedence over generic screen/link hints.
   if (noticeId) {
@@ -396,19 +429,6 @@ export const resolveNotificationTarget = notification => {
     };
   }
 
-  if (type.includes('REVIEW') && guesthouseId) {
-    return {
-      kind: 'screen',
-      value: 'GuesthouseManagement',
-      params: {
-        guesthouseId,
-        initialTab: '게하 정보',
-        initialChip: '리뷰 관리',
-        reviewId,
-      },
-    };
-  }
-
   if (type.includes('SETTLEMENT')) {
     return {
       kind: 'screen',
@@ -438,16 +458,39 @@ export const resolveNotificationTarget = notification => {
 
 export const openNotificationTarget = async remoteMessage => {
   const data = normalizeNotificationPayload(remoteMessage);
-  const guesthouseId = normalizeNumber(data.guesthouseId);
-
   try {
     const detail = await readNotificationDetail(remoteMessage);
     const type = normalizeNotificationType(data);
     const isNotice = type.includes('NOTICE') || type.includes('EVENT');
-    const targetData = isNotice || detail?.noticeId
+    let targetData = isNotice || detail?.noticeId
       ? {...data, noticeId: data.noticeId ?? detail?.noticeId}
       : data;
+    if (isReviewNotification(data) || (detail && isReviewNotification(detail))) {
+      targetData = {...data};
+      for (const [key, value] of Object.entries(detail ?? {})) {
+        if (value != null && value !== '') {
+          targetData[key] = value;
+        }
+      }
+      if (!isReviewNotification(targetData)) {
+        targetData.type = data.type;
+        targetData.targetType = data.targetType;
+      }
+      const templateId = normalizeNumber(targetData.templateId ?? targetData.partyTemplateId ?? targetData.targetTemplateId);
+      const partyId = normalizeNumber(targetData.partyId ?? targetData.targetPartyId);
+      if (targetData.guesthouseId == null && (templateId || partyId)) {
+        try {
+          const response = templateId
+            ? await hostMeetApi.getPartyTemplateDetail(templateId)
+            : await hostMeetApi.getPartyDetail(partyId);
+          targetData.guesthouseId = response?.data?.guesthouseId;
+        } catch {
+          // Keep the review destination available when content lookup fails.
+        }
+      }
+    }
     const target = resolveNotificationTarget(targetData);
+    const guesthouseId = normalizeNumber(targetData.guesthouseId);
 
     if (guesthouseId) {
       useUserStore.getState().setSelectedGuesthouseId(guesthouseId);
@@ -463,7 +506,9 @@ export const openNotificationTarget = async remoteMessage => {
       return;
     }
 
-    navigate(target.value, target.params);
+    navigate(target.value, isReviewNotification(targetData) && target.params
+      ? {...target.params, reviewNotificationOpenedAt: Date.now()}
+      : target.params);
   } catch (error) {
     console.warn(
       '[notifications] openNotificationTarget failed:',

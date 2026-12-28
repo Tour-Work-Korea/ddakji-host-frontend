@@ -15,7 +15,6 @@ import { COLORS } from '@constants/colors';
 import { FONTS } from '@constants/fonts';
 import EmptyState from '@components/EmptyState';
 import hostGuesthouseApi from '@utils/api/hostGuesthouseApi';
-import Loading from '@components/Loading';
 import AddReviewCommentModal from '@components/modals/HostMy/Guesthouse/AddReviewCommentModal';
 import DeleteReviewModal from '@components/modals/HostMy/Guesthouse/DeleteReviewModal';
 
@@ -24,6 +23,18 @@ import StarIcon from '@assets/images/star_white.svg';
 
 const PAGE_SIZE = 10;
 const SORT = 'id';
+
+const ReviewSkeleton = () => (
+  <View style={styles.card} accessible accessibilityLabel="리뷰를 불러오는 중">
+    <View style={styles.userRow}>
+      <View style={[styles.skeleton, {width: 72, height: 18}]} />
+      <View style={[styles.skeleton, {width: 56, height: 22}]} />
+      <View style={[styles.skeleton, styles.deleteButton, {width: 56, height: 18}]} />
+    </View>
+    <View style={[styles.skeleton, {height: 40}]} />
+    <View style={[styles.skeleton, {height: 36}]} />
+  </View>
+);
 
 // 댓글 없는거 우선 + 최신(id) 정렬
 const prioritizeNoReplies = (list) =>
@@ -47,7 +58,7 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
   const [hasNext, setHasNext] = useState(true);
 
   // 로딩 상태
-  const [initialLoading, setInitialLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const inFlight = useRef(false); // onEndReached 중복 호출 가드
@@ -119,8 +130,8 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
     setReviews([]);
     setPage(0);
     setHasNext(true);
-    fetchPage(0, { replace: true });
-  }, [guesthouseId]);
+    fetchPage(0);
+  }, [guesthouseId, fetchPage]);
 
   // 무한 스크롤
   const handleEndReached = () => {
@@ -136,39 +147,30 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
   };
 
   // 리뷰
-  const renderItem = ({ item, index }) => {
-    const isLast = index === reviews.length - 1;
+  const renderItem = ({ item }) => {
     const images = Array.isArray(item.imgUrls) ? item.imgUrls : [];
     const hasReplies = (item.replies || []).length > 0;
-    const hasUserImage = !!item.userImgUrl;
+    const reviewDetail = item.reviewDetail?.trim();
 
     return (
       <View style={styles.card}>
         <View style={styles.userRow}>
-          {hasUserImage ? (
-            <Image
-              source={{ uri: item.userImgUrl }}
-              style={styles.userImage}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={styles.userImagePlaceholder} />
-          )}
-          <Text style={[FONTS.fs_16_medium, styles.roomText]}>{item.nickname}</Text>
-        </View>
-        <View style={styles.ratingDeleteRow}>
+          <Text numberOfLines={1} style={styles.reviewerName}>{item.nickname}</Text>
+          {item.reviewRating != null && (
             <View style={styles.ratingBox}>
               <StarIcon width={14} height={14}/>
               <Text style={[FONTS.fs_14_semibold, styles.ratingText]}>{item.reviewRating}</Text>
             </View>
+          )}
             <TouchableOpacity 
+              accessibilityRole="button"
               style={styles.deleteButton}
               onPress={() => {
                 setActiveDeleteReviewId(item.id);
                 setDeleteModalOpen(true);
               }}
             >
-              <Text style={[FONTS.fs_14_semibold, styles.deleteText]}>삭제요청</Text>
+              <Text style={[FONTS.fs_12_medium, styles.deleteText]}>삭제 요청</Text>
             </TouchableOpacity>
         </View>
 
@@ -176,7 +178,6 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
         {images.length > 0 && (
           <ScrollView
             horizontal
-            pagingEnabled
             showsHorizontalScrollIndicator={false}
             nestedScrollEnabled
             contentContainerStyle={styles.sliderContent}
@@ -193,11 +194,13 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
         )}
 
         {/* 리뷰 내용 */}
-        <View style={styles.reviewDetailContainer}>
-          <Text style={[FONTS.fs_14_medium, styles.reviewText]}>
-            {item.reviewDetail}
-          </Text>
-        </View>
+        {!!reviewDetail && (
+          <View style={styles.reviewDetailContainer}>
+            <Text style={[FONTS.fs_14_regular, styles.reviewText]}>
+              {reviewDetail}
+            </Text>
+          </View>
+        )}
         
         {/* 사장님 답글 */}
         {hasReplies ? (
@@ -211,17 +214,16 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
           </View>
         ) : (
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => {
               setActiveReviewId(item.id);
               setReplyModalOpen(true);
             }}
             style={styles.replyButton}
           >
-            <Text style={[FONTS.fs_16_semibold, styles.replyButtonText]}>답글달기</Text>
+            <Text style={styles.replyButtonText}>답글 달기</Text>
           </TouchableOpacity>
         )}
-
-        {!isLast && <View style={styles.devide} />}
         
       </View>
     );
@@ -229,8 +231,9 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
 
   if (initialLoading && !refreshing) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Loading title="리뷰를 불러오는 중이에요" />
+      <View style={[styles.listContent, {flex: 1}]}>
+        <ReviewSkeleton />
+        <ReviewSkeleton />
       </View>
     );
   }
@@ -247,12 +250,12 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
         refreshing={refreshing}
         onRefresh={handleRefresh}
         ListFooterComponent={
-          loadingMore ? <Loading title="리뷰를 불러오는 중이에요" /> : null
+          loadingMore ? <ReviewSkeleton /> : null
         }
         contentContainerStyle={
           reviews.length === 0
             ? { flex: 1, justifyContent: 'center', alignItems: 'center' }
-            : { marginBottom: 40, }
+            : styles.listContent
         }
         ListEmptyComponent={
           <View style={{flex: 1, justifyContent: 'center'}}>
@@ -289,32 +292,29 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
 export default MyGuesthouseReviewList;
 
 const styles = StyleSheet.create({
+  listContent: {paddingTop: 12, paddingBottom: 24},
+  skeleton: {
+    backgroundColor: COLORS.grayscale_200,
+    borderRadius: 8,
+  },
   // 리뷰
   card: {
-    marginTop: 12,
+    marginHorizontal: 12,
+    marginBottom: 12,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.grayscale_300,
+    gap: 8,
   },
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  userImage: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.grayscale_100,
-  },
-  userImagePlaceholder: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.grayscale_200,
-  },
-  ratingDeleteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
+  reviewerName: {
+    ...FONTS.fs_14_semibold,
+    color: COLORS.grayscale_900,
+    flexShrink: 1,
   },
   // 별점
   ratingBox: {
@@ -332,25 +332,22 @@ const styles = StyleSheet.create({
   },
   // 삭제 버튼
   deleteButton: {
-    backgroundColor: COLORS.grayscale_100,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 100,
+    marginLeft: 'auto',
+    paddingVertical: 4,
   },
   deleteText: {
-    color: COLORS.grayscale_400,
+    color: COLORS.semantic_red,
   },
 
   // 리뷰 이미지
   sliderContent: {
-    marginTop: 8,
+    gap: 8,
   },
   slideImage: {
     width: 100,
     height: 100,
     borderRadius: 4,
-    marginRight: 12,
-    backgroundColor: COLORS.grayscale_100,
+    backgroundColor: COLORS.grayscale_200,
   },
 
   // 리뷰 내용
@@ -359,41 +356,35 @@ const styles = StyleSheet.create({
     borderColor: COLORS.grayscale_200,
     padding: 12,
     borderRadius: 20,
-    marginTop: 8,
   },
   reviewText: {
+    color: COLORS.grayscale_900,
     lineHeight: 20,
   },
 
   // 사장님 답글
   replyContainer: {
-    marginTop: 8,
     padding: 8,
     borderRadius: 8,
     backgroundColor: COLORS.grayscale_100,
     gap: 4,
   },
   replyTitle: {
-    color: COLORS.grayscale_500,
+    color: COLORS.grayscale_600,
   },
   replyText: {
+    color: COLORS.grayscale_900,
     lineHeight: 20,
   },
   // 답글달기 버튼
   replyButton: {
-    marginTop: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
+    padding: 8,
     borderRadius: 8,
-    backgroundColor: COLORS.grayscale_200,
+    backgroundColor: COLORS.grayscale_100,
     alignItems: 'center',
   },
   replyButtonText: {
-  },
-
-  devide: {
-    height: 0.4,
-    backgroundColor: COLORS.grayscale_300,
-    marginTop: 12,
+    ...FONTS.fs_14_semibold,
+    color: COLORS.primary_blue,
   },
 });
