@@ -1,5 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+  useWindowDimensions,
+} from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
+import Toast from 'react-native-toast-message';
 import {launchImageLibrary} from 'react-native-image-picker';
 import ImageResizer from 'react-native-image-resizer';
 import PhotoIcon from '@assets/images/add_image_black.svg';
@@ -77,7 +82,50 @@ export function ChatAttachmentPicker({onClose, onPhoto}) {
   );
 }
 
-export function ChatAttachmentContent({message, roomId}) {
+export function ChatTextCopyModal({content, onClose}) {
+  const [selecting, setSelecting] = useState(false);
+  const {height} = useWindowDimensions();
+  const copyAll = () => {
+    Clipboard.setString(content);
+    onClose();
+    Toast.show({type: 'success', text1: '메시지를 복사했어요.'});
+  };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <View style={styles.panel} accessibilityViewIsModal>
+          <View style={styles.heading}>
+            <Text style={styles.title}>{selecting ? '선택 복사' : '메시지 복사'}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기"
+              onPress={onClose} hitSlop={8}>
+              <CloseIcon width={22} height={22} />
+            </Pressable>
+          </View>
+          {selecting ? (
+            <>
+              <Text style={styles.text}>텍스트를 길게 눌러 복사할 범위를 선택해 주세요.</Text>
+              <ScrollView style={{maxHeight: height * 0.5}}>
+                <Text selectable style={styles.text}>{content}</Text>
+              </ScrollView>
+            </>
+          ) : (
+            <>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={copyAll}>
+                <Text style={styles.text}>전체 복사</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.option} onPress={() => setSelecting(true)}>
+                <Text style={styles.text}>선택 복사</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export function ChatAttachmentContent({message, roomId, onCopyText}) {
   let payload;
   try {
     payload = typeof message.payloadJson === 'string' ? JSON.parse(message.payloadJson) : message.payloadJson;
@@ -137,7 +185,16 @@ export function ChatAttachmentContent({message, roomId}) {
       </Pressable>
     );
   }
-  return <Text style={styles.text}>{message.content}</Text>;
+  const canCopy = (message.contentKind == null || message.contentKind === 'TEXT') &&
+    typeof message.content === 'string' && message.content.trim().length > 0;
+  const openCopyMenu = canCopy ? () => onCopyText(message.content) : undefined;
+  return (
+    <Text style={styles.text} onLongPress={openCopyMenu}
+      accessibilityActions={canCopy ? [{name: 'copy', label: '메시지 복사'}] : undefined}
+      onAccessibilityAction={openCopyMenu}>
+      {message.content}
+    </Text>
+  );
 }
 
 const styles = StyleSheet.create({

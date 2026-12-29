@@ -10,7 +10,9 @@ import UpIcon from '@assets/images/chevron_up_black.svg';
 import DownIcon from '@assets/images/chevron_down_black.svg';
 import PlusIcon from '@assets/images/plus_black.svg';
 import HostChatTools from './HostChatTools';
-import {ChatAttachmentContent, ChatAttachmentPicker, uploadChatPhoto} from './HostChatAttachments';
+import {
+  ChatAttachmentContent, ChatAttachmentPicker, ChatTextCopyModal, uploadChatPhoto,
+} from './HostChatAttachments';
 import ButtonScarlet from '@components/ButtonScarlet';
 import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
@@ -34,6 +36,7 @@ export default function HostChatRoom({route}) {
   const [attempt, setAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [attachment, setAttachment] = useState(false);
+  const [copyText, setCopyText] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -349,7 +352,7 @@ export default function HostChatRoom({route}) {
                       <View style={message.contentKind === 'IMAGE'
                         ? [styles.photoMessage, message.mine && styles.photoMine]
                         : [styles.bubble, message.mine && styles.mine]}>
-                        <ChatAttachmentContent message={message} roomId={roomId} />
+                        <ChatAttachmentContent message={message} roomId={roomId} onCopyText={setCopyText} />
                       </View>
                     </View>
                     <View style={styles.messageMeta}>
@@ -408,6 +411,7 @@ export default function HostChatRoom({route}) {
         <HostChatTools roomId={roomId} partyId={partyId} onExit={() => setToolsOpen(false)} messages={messages} />
       )}
       {attachment && <ChatAttachmentPicker onClose={() => setAttachment(false)} onPhoto={choosePhoto} />}
+      {copyText != null && <ChatTextCopyModal content={copyText} onClose={() => setCopyText(null)} />}
     </KeyboardAvoidingView>
     </View>
   );
