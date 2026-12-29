@@ -15,6 +15,7 @@ import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
 import hostMeetApi from '@utils/api/hostMeetApi';
 import styles from './Settings.styles';
+import PartyCommunication from './PartyCommunication';
 
 import CancelReservationIcon from '@assets/images/unbooked_orange.svg';
 import MinusIcon from '@assets/images/minus_black.svg';
@@ -423,6 +424,13 @@ const Settings = ({
           </TouchableOpacity>
         </View>
       </View>
+
+      <PartyCommunication
+        key={selectedDailyParty?.partyId ?? 'no-instance'}
+        templateId={selectedTemplateId}
+        partyId={selectedDailyParty?.partyId}
+        partyDate={selectedDailyParty?.partyDate}
+      />
 
       <AlertModal
         visible={cancelModalVisible}

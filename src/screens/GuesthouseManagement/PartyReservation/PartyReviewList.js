@@ -1,4 +1,5 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import StarIcon from '@assets/images/star_white.svg';
@@ -6,6 +7,7 @@ import EmptyState from '@components/EmptyState';
 import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
 import hostMeetApi from '@utils/api/hostMeetApi';
+import {canRequestReviewDeletion, getReviewDeletionLabel} from '@utils/reviewDeletionStatus';
 import PartyReviewActionModal from './PartyReviewActionModal';
 
 const PAGE_SIZE = 10;
@@ -36,7 +38,7 @@ const ReviewPhoto = ({uri}) => {
   );
 };
 
-const ReviewCard = ({item, deletionRequested, onAction}) => (
+const ReviewCard = ({item, onAction}) => (
   <View style={styles.card}>
     <View style={styles.header}>
       <Text style={styles.name}>{item.nickname}</Text>
@@ -48,11 +50,11 @@ const ReviewCard = ({item, deletionRequested, onAction}) => (
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={deletionRequested}
+        disabled={!canRequestReviewDeletion(item.deleteRequestStatus)}
         style={styles.deleteButton}
         onPress={() => onAction({type: 'delete', reviewId: item.reviewId})}>
-        <Text style={deletionRequested ? styles.secondary : styles.deleteText}>
-          {deletionRequested ? '삭제 요청 완료' : '삭제 요청'}
+        <Text style={canRequestReviewDeletion(item.deleteRequestStatus) ? styles.deleteText : styles.secondary}>
+          {getReviewDeletionLabel(item.deleteRequestStatus)}
         </Text>
       </Pressable>
     </View>
@@ -93,14 +95,15 @@ const PartyReviewList = ({templateId}) => {
   const [loading, setLoading] = useState('initial');
   const [failure, setFailure] = useState(null);
   const [action, setAction] = useState(null);
-  const [requestedIds, setRequestedIds] = useState([]);
   const [postedReplies, setPostedReplies] = useState({});
   const request = useRef(null);
+  const hasLoaded = useRef(false);
 
   const loadPage = useCallback(async (number, mode) => {
-    if (request.current) {
+    if (request.current && mode !== 'refresh') {
       return;
     }
+    request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setLoading(mode);
@@ -122,6 +125,7 @@ const PartyReviewList = ({templateId}) => {
         return [...current, ...data.content.filter(review => !existingIds.has(review.reviewId))];
       });
       setPage({number: data.number, last: data.last});
+      hasLoaded.current = true;
     } catch (error) {
       if (!controller.signal.aborted) {
         const body = error?.response?.data;
@@ -137,20 +141,20 @@ const PartyReviewList = ({templateId}) => {
     }
   }, [templateId]);
 
-  useEffect(() => {
-    loadPage(0, 'initial');
+  useFocusEffect(useCallback(() => {
+    loadPage(0, hasLoaded.current ? 'refresh' : 'initial');
     return () => {
       request.current?.abort();
       request.current = null;
     };
-  }, [loadPage]);
+  }, [loadPage]));
 
   const retry = () => loadPage(failure.number, failure.mode);
   const handleActionSuccess = value => {
     if (action.type === 'reply') {
       setPostedReplies(current => ({...current, [action.reviewId]: value}));
     } else {
-      setRequestedIds(current => [...current, action.reviewId]);
+      loadPage(0, 'refresh');
     }
     setAction(null);
   };
@@ -168,7 +172,6 @@ const PartyReviewList = ({templateId}) => {
         return (
           <ReviewCard
             item={reply && !replies.includes(reply) ? {...item, replies: [...replies, reply]} : item}
-            deletionRequested={requestedIds.includes(item.reviewId)}
             onAction={setAction}
           />
         );
@@ -205,6 +208,7 @@ const PartyReviewList = ({templateId}) => {
         action={action}
         onClose={() => setAction(null)}
         onSuccess={handleActionSuccess}
+        onConflict={() => loadPage(0, 'refresh')}
       />
     )}
     </>

@@ -14,10 +14,13 @@ import PartyCancelledIcon from '@assets/images/noti_party_cancelled.svg';
 import StaffIcon from '@assets/images/noti_staff.svg';
 import ReviewIcon from '@assets/images/noti_review.svg';
 import SettlementIcon from '@assets/images/bank_gray.svg';
+import ChatIcon from '@assets/images/chat_black.svg';
+import {isHostPartyChatNotification} from '@utils/partyChatNotification';
 
 const AUTO_HIDE_MS = 3200;
 
 const normalizeType = (data, title) => {
+  if (isHostPartyChatNotification(data)) return 'partyChat';
   const rawType = [data?.type, data?.targetType].filter(Boolean).join(' ').toUpperCase();
 
   if (rawType.includes('REVIEW') || /^\[(콘텐츠|숙소|게스트하우스) 후기\]/.test(title)) {
@@ -80,7 +83,8 @@ const mapRemoteMessage = remoteMessage => {
 const BannerIcon = ({type, status}) => {
   const isCancelled = status === 'cancelled';
   const CategoryIcon = type === 'review' ? ReviewIcon :
-    type === 'settlement' ? SettlementIcon : null;
+    type === 'settlement' ? SettlementIcon :
+    type === 'partyChat' ? ChatIcon : null;
 
   if (CategoryIcon) {
     return (

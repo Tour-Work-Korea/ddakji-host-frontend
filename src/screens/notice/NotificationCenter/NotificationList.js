@@ -12,13 +12,15 @@ import PartyCancelledIcon from '@assets/images/noti_party_cancelled.svg';
 import StaffIcon from '@assets/images/noti_staff.svg';
 import ReviewIcon from '@assets/images/noti_review.svg';
 import SettlementIcon from '@assets/images/bank_gray.svg';
+import ChatIcon from '@assets/images/chat_black.svg';
 
 import styles from './NotificationCenter.styles';
 
 const renderLeadingIcon = item => {
   const isCancelled = item.status === 'cancelled';
   const CategoryIcon = item.type === 'review' ? ReviewIcon :
-    item.type === 'settlement' ? SettlementIcon : null;
+    item.type === 'settlement' ? SettlementIcon :
+    item.type === 'partyChat' ? ChatIcon : null;
 
   if (CategoryIcon) {
     return (

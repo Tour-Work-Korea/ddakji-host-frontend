@@ -22,6 +22,7 @@ const FILTER_CHIPS = [
   { key: 'all', label: '전체' },
   { key: 'roomReservation', label: '객실 예약' },
   { key: 'partyReservation', label: '콘텐츠 신청' },
+  { key: 'partyChat', label: '콘텐츠 채팅' },
   { key: 'review', label: '리뷰' },
   { key: 'staff', label: '스탭' },
   { key: 'settlement', label: '정산' },
@@ -70,6 +71,10 @@ const formatDate = value => {
 
 const normalizeType = type => {
   const rawType = String(type || '').toUpperCase();
+
+  if (['PARTY_CHAT_HOST_READY', 'PARTY_CHAT_HOST_MESSAGE'].includes(rawType)) {
+    return 'partyChat';
+  }
 
   if (rawType === 'ALL_NOTICE' || rawType === 'ALL_EVENT') {
     return 'notice';
@@ -157,27 +162,34 @@ const buildNotificationTitle = item => {
   return `${titlePrefix || '[콘텐츠]'} ${partyLabel}`;
 };
 
-const mapNotificationItem = item => ({
-  id: String(item?.id ?? `${Date.now()}-${Math.random()}`),
-  notificationId: item?.id ?? null,
-  type: /^\[(콘텐츠|숙소|게스트하우스) 후기\]/.test(item?.title ?? '')
-    ? 'review'
-    : normalizeType(item?.type ?? item?.targetType),
-  status: normalizeStatus(item?.type),
-  title: buildNotificationTitle(item),
-  lines: buildLines(item),
-  date: formatDate(item?.createdAt),
-  isRead: Boolean(item?.isRead),
-  guesthouseId: item?.guesthouseId || null,
-  rawItem: item,
-});
+const mapNotificationItem = item => {
+  const type = [item?.type, item?.targetType].some(value => normalizeType(value) === 'partyChat')
+    ? 'partyChat'
+    : normalizeType(item?.type ?? item?.targetType);
+  return {
+    id: String(item?.id ?? `${Date.now()}-${Math.random()}`),
+    notificationId: item?.id ?? null,
+    type: /^\[(콘텐츠|숙소|게스트하우스) 후기\]/.test(item?.title ?? '')
+      ? 'review'
+      : type,
+    status: normalizeStatus(item?.type),
+    title: type === 'partyChat' ? item?.title || '콘텐츠 채팅 알림' : buildNotificationTitle(item),
+    lines: buildLines(item),
+    date: formatDate(item?.createdAt),
+    isRead: Boolean(item?.isRead),
+    guesthouseId: item?.guesthouseId || null,
+    rawItem: item,
+  };
+};
 
-const NotificationCenter = () => {
+const NotificationCenter = ({route}) => {
   const navigation = useNavigation();
   const hostProfile = useUserStore(state => state.hostProfile);
   const globalSelectedGuesthouseId = useUserStore(state => state.selectedGuesthouseId);
   const setSelectedGuesthouseId = useUserStore(state => state.setSelectedGuesthouseId);
-  const [selectedFilter, setSelectedFilter] = useState(FILTER_CHIPS[0].key);
+  const [selectedFilter, setSelectedFilter] = useState(
+    route?.params?.initialFilter === 'partyChat' ? 'partyChat' : 'all',
+  );
   const [isGuesthouseListVisible, setIsGuesthouseListVisible] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -285,7 +297,7 @@ const NotificationCenter = () => {
     if (selectedGuesthouse) {
       result = result.filter(
         item =>
-          (!item.guesthouseId && (item.type === 'notice' || item.type === 'review')) ||
+          (!item.guesthouseId && ['notice', 'review', 'partyChat'].includes(item.type)) ||
           String(item.guesthouseId) === String(selectedGuesthouse.guesthouseId ?? selectedGuesthouse.id)
       );
     }

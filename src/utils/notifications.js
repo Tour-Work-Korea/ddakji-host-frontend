@@ -1,14 +1,26 @@
-import {Linking, PermissionsAndroid, Platform} from 'react-native';
+import {Alert, Linking, PermissionsAndroid, Platform} from 'react-native';
 import messaging from '@react-native-firebase/messaging';
 import DeviceInfo from 'react-native-device-info';
 
-import useUserStore from '@stores/userStore';
+import useUserStore, {waitForUserStoreHydration} from '@stores/userStore';
 import notificationApi from '@utils/api/notificationApi';
 import hostMeetApi from '@utils/api/hostMeetApi';
+import api from '@utils/api/axiosInstance';
+import {resolveNotificationLink} from './notificationLink';
 import {navigate, navigationRef} from '@utils/navigationService';
+import {promptLoginRequired} from './auth/requireLogin';
+import {listHostPartyChatRooms} from './api/hostChatApi';
+import {chatNotificationId, isHostPartyChatNotification} from './partyChatNotification';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const foregroundListeners = new Set();
+let pendingChatNotification = null;
+
+export function resumeHostChatNotification() {
+  const notification = pendingChatNotification;
+  pendingChatNotification = null;
+  if (notification) openNotificationTarget(notification);
+}
 
 const waitForNavigationReady = async () => {
   let tries = 0;
@@ -162,7 +174,7 @@ const readNotificationDetail = async notification => {
   }
 
   try {
-    const response = await notificationApi.getDetail(notificationId);
+    const response = await api.get(`/host/notifications/${notificationId}`);
     return response?.data?.data ?? response?.data ?? {};
   } catch (error) {
     console.warn(
@@ -205,8 +217,16 @@ const getNotificationLocalDate = data => {
 
 export const resolveNotificationTarget = notification => {
   const data = normalizeNotificationPayload(notification);
+  if (isHostPartyChatNotification(data)) {
+    const partyId = chatNotificationId(data.partyId, data.targetPartyId);
+    return partyId ? {
+      kind: 'screen',
+      value: 'HostChatRoom',
+      params: {partyId, title: data.partyTitle || '콘텐츠 채팅'},
+    } : {kind: 'screen', value: 'HostChatInbox'};
+  }
   const type = normalizeNotificationType(data);
-  const deepLink = data.deepLink || data.link || data.url || null;
+  const deepLink = data.deepLink || data.link || null;
   const explicitScreen = data.screen || data.targetScreen || data.routeName;
   const isPartyNotification =
     type.startsWith('PARTY_') ||
@@ -288,13 +308,17 @@ export const resolveNotificationTarget = notification => {
     };
   }
 
-  // A concrete notice takes precedence over generic screen/link hints.
+  if ((isNoticeNotification || noticeId) && data.url != null) {
+    return resolveNotificationLink(data.url);
+  }
+
+  // A concrete notice takes precedence over legacy screen/link hints.
   if (noticeId) {
     return {kind: 'screen', value: 'NoticeDetail', params: {noticeId}};
   }
 
   if (deepLink) {
-    return {kind: 'link', value: deepLink};
+    return resolveNotificationLink(deepLink);
   }
 
   if (explicitScreen) {
@@ -437,6 +461,10 @@ export const resolveNotificationTarget = notification => {
     };
   }
 
+  if (data.url != null) {
+    return resolveNotificationLink(data.url);
+  }
+
   if (guesthouseId) {
     return {
       kind: 'screen',
@@ -459,12 +487,47 @@ export const resolveNotificationTarget = notification => {
 export const openNotificationTarget = async remoteMessage => {
   const data = normalizeNotificationPayload(remoteMessage);
   try {
+    if (isHostPartyChatNotification(data)) {
+      await waitForUserStoreHydration();
+      if (!(await waitForNavigationReady())) return;
+      const {accessToken, userRole} = useUserStore.getState();
+      if (!accessToken || userRole !== 'HOST') {
+        promptLoginRequired({
+          message: '채팅방을 보려면 호스트 계정으로 로그인해 주세요.',
+          onConfirm: () => { pendingChatNotification = remoteMessage; },
+        });
+        return;
+      }
+    }
     const detail = await readNotificationDetail(remoteMessage);
+    if (isHostPartyChatNotification(data) || isHostPartyChatNotification(detail)) {
+      let partyId = chatNotificationId(detail?.partyId, data.partyId, data.targetPartyId);
+      const roomId = chatNotificationId(detail?.roomId, data.roomId, data.targetRoomId);
+      let title = detail?.partyTitle || data.partyTitle;
+      if (!partyId && roomId) {
+        try {
+          const rooms = await listHostPartyChatRooms();
+          const room = rooms.find(item => String(item.roomId) === String(roomId));
+          partyId = chatNotificationId(room?.partyId);
+          title = title || room?.title;
+        } catch {
+          // The inbox can display a retry action when room lookup fails.
+        }
+      }
+      if (await waitForNavigationReady()) {
+        if (partyId) navigate('HostChatRoom', {partyId, title: title || '콘텐츠 채팅'});
+        else navigate('HostChatInbox');
+      }
+      return;
+    }
     const type = normalizeNotificationType(data);
     const isNotice = type.includes('NOTICE') || type.includes('EVENT');
     let targetData = isNotice || detail?.noticeId
       ? {...data, noticeId: data.noticeId ?? detail?.noticeId}
       : data;
+    if (isNotice || /NOTICE|EVENT/.test(normalizeNotificationType(detail))) {
+      targetData = {...detail, ...targetData, url: data.url ?? detail?.url};
+    }
     if (isReviewNotification(data) || (detail && isReviewNotification(detail))) {
       targetData = {...data};
       for (const [key, value] of Object.entries(detail ?? {})) {
@@ -496,7 +559,10 @@ export const openNotificationTarget = async remoteMessage => {
       useUserStore.getState().setSelectedGuesthouseId(guesthouseId);
     }
 
-    if (target.kind === 'link' && target.value) {
+    if (target.kind === 'invalid') {
+      throw new Error('Unsupported notification link');
+    }
+    if (target.kind === 'link') {
       await Linking.openURL(target.value);
       return;
     }
@@ -514,6 +580,11 @@ export const openNotificationTarget = async remoteMessage => {
       '[notifications] openNotificationTarget failed:',
       error?.message,
     );
+    Alert.alert('알림을 열 수 없어요', '알림함에서 다시 확인해 주세요.', [
+      {text: '확인', onPress: async () => {
+        if (await waitForNavigationReady()) navigate('NotificationCenter');
+      }},
+    ]);
   }
 };
 

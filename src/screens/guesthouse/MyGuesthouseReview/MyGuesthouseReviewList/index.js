@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
+import {useFocusEffect} from '@react-navigation/native';
 import {
   View,
   Text,
@@ -16,7 +17,8 @@ import { FONTS } from '@constants/fonts';
 import EmptyState from '@components/EmptyState';
 import hostGuesthouseApi from '@utils/api/hostGuesthouseApi';
 import AddReviewCommentModal from '@components/modals/HostMy/Guesthouse/AddReviewCommentModal';
-import DeleteReviewModal from '@components/modals/HostMy/Guesthouse/DeleteReviewModal';
+import PartyReviewActionModal from '@screens/GuesthouseManagement/PartyReservation/PartyReviewActionModal';
+import {canRequestReviewDeletion, getReviewDeletionLabel} from '@utils/reviewDeletionStatus';
 
 import EmptyIcon from '@assets/images/wa_orange_noreview.svg';
 import StarIcon from '@assets/images/star_white.svg';
@@ -61,7 +63,8 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const inFlight = useRef(false); // onEndReached 중복 호출 가드
+  const inFlight = useRef(null);
+  const hasLoaded = useRef(false);
 
   // 답글달기 모달
   const [replyModalOpen, setReplyModalOpen] = useState(false);
@@ -74,14 +77,19 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
   const fetchPage = useCallback(
     async (p, { replace = false } = {}) => {
       // 중복 호출 방지
-      if (inFlight.current) return;
-      inFlight.current = true;
+      if (inFlight.current && !replace) return;
+      const request = {};
+      inFlight.current = request;
 
       // 상태별 스피너
       if (replace) {
+        setInitialLoading(false);
+        setLoadingMore(false);
         setRefreshing(true);
       } else if (p === 0) {
         setInitialLoading(true);
+        setRefreshing(false);
+        setLoadingMore(false);
       } else {
         setLoadingMore(true);
       }
@@ -93,6 +101,7 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
           size: PAGE_SIZE,
           sort: SORT,
         });
+        if (inFlight.current !== request) return;
 
         const content = Array.isArray(res?.data?.content)
           ? res.data.content
@@ -113,25 +122,27 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
 
         setPage(p);
         setHasNext(!last);
+        hasLoaded.current = true;
       } catch (e) {
         console.log('리뷰 불러오기 실패:', e?.message ?? e);
       } finally {
-        if (replace) setRefreshing(false);
-        else if (p === 0) setInitialLoading(false);
-        else setLoadingMore(false);
-        inFlight.current = false;
+        if (inFlight.current === request) {
+          setRefreshing(false);
+          setInitialLoading(false);
+          setLoadingMore(false);
+          inFlight.current = null;
+        }
       }
     }, [guesthouseId]
   );
 
   // 첫 로드 & guesthouse 변경 시
-  useEffect(() => {
-    if (!guesthouseId) return;
-    setReviews([]);
-    setPage(0);
-    setHasNext(true);
-    fetchPage(0);
-  }, [guesthouseId, fetchPage]);
+  useFocusEffect(useCallback(() => {
+    if (guesthouseId) fetchPage(0, {replace: hasLoaded.current});
+    return () => {
+      inFlight.current = null;
+    };
+  }, [guesthouseId, fetchPage]));
 
   // 무한 스크롤
   const handleEndReached = () => {
@@ -151,6 +162,7 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
     const images = Array.isArray(item.imgUrls) ? item.imgUrls : [];
     const hasReplies = (item.replies || []).length > 0;
     const reviewDetail = item.reviewDetail?.trim();
+    const canDelete = canRequestReviewDeletion(item.deleteRequestStatus);
 
     return (
       <View style={styles.card}>
@@ -164,13 +176,16 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
           )}
             <TouchableOpacity 
               accessibilityRole="button"
+              disabled={!canDelete}
               style={styles.deleteButton}
               onPress={() => {
                 setActiveDeleteReviewId(item.id);
                 setDeleteModalOpen(true);
               }}
             >
-              <Text style={[FONTS.fs_12_medium, styles.deleteText]}>삭제 요청</Text>
+              <Text style={[FONTS.fs_12_medium, canDelete ? styles.deleteText : styles.replyTitle]}>
+                {getReviewDeletionLabel(item.deleteRequestStatus)}
+              </Text>
             </TouchableOpacity>
         </View>
 
@@ -277,14 +292,18 @@ const MyGuesthouseReviewList = ({ guesthouseId }) => {
       />
 
       {/* 삭제요청 */}
-      <DeleteReviewModal
-        visible={deleteModalOpen}
-        reviewId={activeDeleteReviewId}
-        onClose={() => setDeleteModalOpen(false)}
-        onSuccess={() => {
-          setDeleteModalOpen(false);
-        }}
-      />
+      {deleteModalOpen && (
+        <PartyReviewActionModal
+          action={{type: 'delete', reviewId: activeDeleteReviewId}}
+          requestDeletion={hostGuesthouseApi.deleteReview}
+          onClose={() => setDeleteModalOpen(false)}
+          onConflict={() => fetchPage(0, {replace: true})}
+          onSuccess={() => {
+            setDeleteModalOpen(false);
+            fetchPage(0, {replace: true});
+          }}
+        />
+      )}
     </View>
   );
 };

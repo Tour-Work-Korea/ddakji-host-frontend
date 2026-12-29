@@ -24,10 +24,11 @@ import hostMeetApi from '@utils/api/hostMeetApi';
 
 const LIMIT = 255;
 
-const PartyReviewActionModal = ({action, onClose, onSuccess}) => {
+const PartyReviewActionModal = ({action, onClose, onSuccess, onConflict, requestDeletion = hostMeetApi.requestReviewDeletion}) => {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [conflicted, setConflicted] = useState(false);
   const pending = useRef(false);
   const {bottom} = useSafeAreaInsets();
   const {scrollRef, registerInput} = useKeyboardAwareScrollView();
@@ -52,7 +53,7 @@ const PartyReviewActionModal = ({action, onClose, onSuccess}) => {
       if (isReply) {
         await hostMeetApi.postReviewReply(action.reviewId, text);
       } else {
-        await hostMeetApi.requestReviewDeletion(action.reviewId, text);
+        await requestDeletion(action.reviewId, text);
       }
       onSuccess(text);
       Toast.show({
@@ -64,6 +65,10 @@ const PartyReviewActionModal = ({action, onClose, onSuccess}) => {
       const message = [body?.originalMessage, body?.message, body?.error]
         .find(candidate => typeof candidate === 'string' && candidate.trim());
       setError(message ?? (isReply ? '답글을 등록하지 못했어요.' : '삭제 요청을 보내지 못했어요.'));
+      if (!isReply && err?.response?.status === 409) {
+        setConflicted(true);
+        onConflict?.();
+      }
       setSubmitting(false);
     } finally {
       pending.current = false;
@@ -102,7 +107,7 @@ const PartyReviewActionModal = ({action, onClose, onSuccess}) => {
                 multiline
                 maxLength={LIMIT}
                 value={value}
-                editable={!submitting}
+                editable={!submitting && !conflicted}
                 onChangeText={setValue}
                 onFocus={input.onFocus}
                 style={styles.input}
@@ -114,7 +119,7 @@ const PartyReviewActionModal = ({action, onClose, onSuccess}) => {
           <ButtonScarlet
             title={submitting ? '처리 중…' : isReply ? '등록하기' : '요청하기'}
             onPress={confirm}
-            disabled={!value.trim() || submitting}
+            disabled={!value.trim() || submitting || conflicted}
           />
         </View>
       </KeyboardAvoidingView>
