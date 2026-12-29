@@ -1,9 +1,10 @@
 import {markdownToPreviewText} from '@utils/markdownPreview';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
-import notificationApi from '@utils/api/notificationApi';
+import api from '@utils/api/axiosInstance';
+import EmptyState from '@components/EmptyState';
 import { openNotificationTarget } from '@utils/notifications';
 import { FONTS } from '@constants/fonts';
 import { COLORS } from '@constants/colors';
@@ -21,6 +22,8 @@ const FILTER_CHIPS = [
   { key: 'all', label: '전체' },
   { key: 'roomReservation', label: '객실 예약' },
   { key: 'partyReservation', label: '콘텐츠 신청' },
+  { key: 'partyChat', label: '콘텐츠 채팅' },
+  { key: 'review', label: '리뷰' },
   { key: 'staff', label: '스탭' },
   { key: 'settlement', label: '정산' },
   { key: 'notice', label: '공지사항' },
@@ -69,8 +72,16 @@ const formatDate = value => {
 const normalizeType = type => {
   const rawType = String(type || '').toUpperCase();
 
+  if (['PARTY_CHAT_HOST_READY', 'PARTY_CHAT_HOST_MESSAGE'].includes(rawType)) {
+    return 'partyChat';
+  }
+
   if (rawType === 'ALL_NOTICE' || rawType === 'ALL_EVENT') {
     return 'notice';
+  }
+
+  if (rawType.includes('REVIEW')) {
+    return 'review';
   }
 
   if (rawType.startsWith('SETTLEMENT') || rawType.includes('SETTLEMENT')) {
@@ -151,29 +162,39 @@ const buildNotificationTitle = item => {
   return `${titlePrefix || '[콘텐츠]'} ${partyLabel}`;
 };
 
-const mapNotificationItem = item => ({
-  id: String(item?.id ?? `${Date.now()}-${Math.random()}`),
-  notificationId: item?.id ?? null,
-  type: normalizeType(item?.type),
-  status: normalizeStatus(item?.type),
-  title: buildNotificationTitle(item),
-  lines: buildLines(item),
-  date: formatDate(item?.createdAt),
-  isRead: Boolean(item?.isRead),
-  guesthouseId: item?.guesthouseId || null,
-  rawItem: item,
-});
+const mapNotificationItem = item => {
+  const type = [item?.type, item?.targetType].some(value => normalizeType(value) === 'partyChat')
+    ? 'partyChat'
+    : normalizeType(item?.type ?? item?.targetType);
+  return {
+    id: String(item?.id ?? `${Date.now()}-${Math.random()}`),
+    notificationId: item?.id ?? null,
+    type: /^\[(콘텐츠|숙소|게스트하우스) 후기\]/.test(item?.title ?? '')
+      ? 'review'
+      : type,
+    status: normalizeStatus(item?.type),
+    title: type === 'partyChat' ? item?.title || '콘텐츠 채팅 알림' : buildNotificationTitle(item),
+    lines: buildLines(item),
+    date: formatDate(item?.createdAt),
+    isRead: Boolean(item?.isRead),
+    guesthouseId: item?.guesthouseId || null,
+    rawItem: item,
+  };
+};
 
-const NotificationCenter = () => {
+const NotificationCenter = ({route}) => {
   const navigation = useNavigation();
   const hostProfile = useUserStore(state => state.hostProfile);
   const globalSelectedGuesthouseId = useUserStore(state => state.selectedGuesthouseId);
   const setSelectedGuesthouseId = useUserStore(state => state.setSelectedGuesthouseId);
-  const [selectedFilter, setSelectedFilter] = useState(FILTER_CHIPS[0].key);
+  const [selectedFilter, setSelectedFilter] = useState(
+    route?.params?.initialFilter === 'partyChat' ? 'partyChat' : 'all',
+  );
   const [isGuesthouseListVisible, setIsGuesthouseListVisible] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState(null);
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [markingAllRead, setMarkingAllRead] = useState(false);
 
   const guesthouseProfiles = useMemo(
@@ -242,8 +263,10 @@ const NotificationCenter = () => {
   const fetchNotifications = useCallback(async () => {
     try {
       setLoading(true);
-      // 전체 게스트하우스의 알림 갯수를 표시하기 위해 파라미터 없이 모두 불러옵니다.
-      const { data } = await notificationApi.getMyNotifications();
+      setLoadError(null);
+      const { data } = await api.get('/host/notifications/me', {
+        params: {category: 'ALL', page: 0, size: 50},
+      });
 
       const items = extractItems(data);
       setNotifications(items.map(mapNotificationItem));
@@ -252,7 +275,10 @@ const NotificationCenter = () => {
         '[NotificationCenter] failed to fetch notifications:',
         error?.message,
       );
-      setNotifications([]);
+      const body = error?.response?.data;
+      const message = [body?.originalMessage, body?.message, body?.error]
+        .find(value => typeof value === 'string' && value.trim());
+      setLoadError(message ?? '알림을 불러오지 못했어요.');
     } finally {
       setLoading(false);
     }
@@ -271,8 +297,8 @@ const NotificationCenter = () => {
     if (selectedGuesthouse) {
       result = result.filter(
         item =>
-          (item.type === 'notice' && !item.guesthouseId) || // 게하 id가 없는 시스템 공지만 전체 허용
-          (selectedGuesthouse.guesthouseId && String(item.guesthouseId) === String(selectedGuesthouse.guesthouseId))
+          (!item.guesthouseId && ['notice', 'review', 'partyChat'].includes(item.type)) ||
+          String(item.guesthouseId) === String(selectedGuesthouse.guesthouseId ?? selectedGuesthouse.id)
       );
     }
 
@@ -291,7 +317,7 @@ const NotificationCenter = () => {
 
     try {
       setMarkingAllRead(true);
-      await notificationApi.readAll();
+      await api.patch('/host/notifications/read-all');
       setNotifications(prev => prev.map(item => ({ ...item, isRead: true })));
     } catch (error) {
       console.warn(
@@ -357,7 +383,11 @@ const NotificationCenter = () => {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.chipRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipScroll}
+        contentContainerStyle={styles.chipRow}>
         {FILTER_CHIPS.map(chip => {
           const isSelected = chip.key === selectedFilter;
 
@@ -378,7 +408,7 @@ const NotificationCenter = () => {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       <View style={styles.actionRow}>
         <TouchableOpacity
@@ -391,10 +421,21 @@ const NotificationCenter = () => {
         </TouchableOpacity>
       </View>
 
-      {loading ? (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="small" color={COLORS.grayscale_500} />
+      {loading && !notifications.length ? (
+        <View style={styles.listContainer} accessible accessibilityLabel="알림을 불러오는 중">
+          {[0, 1, 2].map(index => (
+            <View key={index} style={styles.notificationItem}>
+              <View style={[styles.iconWrap, styles.skeletonIcon]} />
+              <View style={styles.notificationContent}>
+                <View style={[styles.skeletonLine, {width: '64%', height: 20}]} />
+                <View style={[styles.skeletonLine, {width: '88%', height: 16}]} />
+                <View style={[styles.skeletonLine, {width: 52, height: 12}]} />
+              </View>
+            </View>
+          ))}
         </View>
+      ) : loadError && !notifications.length ? (
+        <EmptyState title={loadError} buttonText="다시 시도" onPressButton={fetchNotifications} />
       ) : (
         <NotificationList items={filteredNotifications} onPressItem={handlePressItem} />
       )}

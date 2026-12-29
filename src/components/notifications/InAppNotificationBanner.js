@@ -12,11 +12,24 @@ import NoticeIcon from '@assets/images/noti_notice.svg';
 import PartyConfirmedIcon from '@assets/images/noti_party_confirmed.svg';
 import PartyCancelledIcon from '@assets/images/noti_party_cancelled.svg';
 import StaffIcon from '@assets/images/noti_staff.svg';
+import ReviewIcon from '@assets/images/noti_review.svg';
+import SettlementIcon from '@assets/images/bank_gray.svg';
+import ChatIcon from '@assets/images/chat_black.svg';
+import {isHostPartyChatNotification} from '@utils/partyChatNotification';
 
 const AUTO_HIDE_MS = 3200;
 
-const normalizeType = data => {
-  const rawType = String(data?.type || data?.targetType || '').toUpperCase();
+const normalizeType = (data, title) => {
+  if (isHostPartyChatNotification(data)) return 'partyChat';
+  const rawType = [data?.type, data?.targetType].filter(Boolean).join(' ').toUpperCase();
+
+  if (rawType.includes('REVIEW') || /^\[(콘텐츠|숙소|게스트하우스) 후기\]/.test(title)) {
+    return 'review';
+  }
+
+  if (rawType.includes('SETTLEMENT')) {
+    return 'settlement';
+  }
 
   if (rawType.includes('NOTICE')) {
     return 'notice';
@@ -45,8 +58,8 @@ const normalizeStatus = data => {
 
 const mapRemoteMessage = remoteMessage => {
   const data = remoteMessage?.data ?? {};
-  const type = normalizeType(data);
-  const title = remoteMessage?.notification?.title || '새로운 알림';
+  const title = remoteMessage?.notification?.title || data.title || '새로운 알림';
+  const type = normalizeType(data, title);
   const body =
     remoteMessage?.notification?.body ||
     data.body ||
@@ -69,6 +82,17 @@ const mapRemoteMessage = remoteMessage => {
 
 const BannerIcon = ({type, status}) => {
   const isCancelled = status === 'cancelled';
+  const CategoryIcon = type === 'review' ? ReviewIcon :
+    type === 'settlement' ? SettlementIcon :
+    type === 'partyChat' ? ChatIcon : null;
+
+  if (CategoryIcon) {
+    return (
+      <View style={styles.iconWrap}>
+        <CategoryIcon width={24} height={24} />
+      </View>
+    );
+  }
 
   if (type === 'notice') {
     return (

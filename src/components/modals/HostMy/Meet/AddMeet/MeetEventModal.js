@@ -1,5 +1,5 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {ActivityIndicator, Dimensions, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {BlockquoteBridge, BoldBridge, BulletListBridge, CoreBridge, HardBreakBridge, HeadingBridge, HistoryBridge, ListItemBridge, OrderedListBridge, RichText, UnderlineBridge, useBridgeState, useEditorBridge, useEditorContent} from '@10play/tentap-editor';
 import {RichIntroImageBridge} from '@components/editor/RichIntroImageBridge';
 import RichIntroContent from '@components/RichIntroContent';
@@ -38,7 +38,7 @@ const RESIZE_TOUCH_CLEANUP_SCRIPT = `
   })();
 `;
 
-const Editor = ({initialDocument, onClose, onSelect}) => {
+const Editor = ({initialDocument, onClose, onSelect, keyboardHeight, editorRef}) => {
   const insets = useSafeAreaInsets();
   const editorWidth = Dimensions.get('window').width - EDITOR_HORIZONTAL_PADDING;
   const [uploading, setUploading] = useState(false);
@@ -47,19 +47,23 @@ const Editor = ({initialDocument, onClose, onSelect}) => {
   const editor = useEditorBridge({
     initialContent: introDocumentToEditor(initialDocument, editorWidth),
     bridgeExtensions: EXTENSIONS,
-    avoidIosKeyboard: true,
+    avoidIosKeyboard: false,
     theme: {
       webview: {backgroundColor: COLORS.grayscale_0},
       webviewContainer: {backgroundColor: COLORS.grayscale_0},
     },
   });
   useEffect(() => {
+    editorRef.current = editor;
+    return () => {editorRef.current = null;};
+  }, [editor, editorRef]);
+  useEffect(() => {
     editor.injectCSS(`
       .ProseMirror {
         box-sizing: border-box;
         min-height: 180px !important;
         height: auto !important;
-        padding: 18px 16px 96px;
+        padding: 18px 16px 24px;
         color: #1C1D1F;
         font-family: -apple-system, BlinkMacSystemFont, sans-serif;
         font-size: 16px;
@@ -100,25 +104,34 @@ const Editor = ({initialDocument, onClose, onSelect}) => {
     } finally { setUploading(false); }
   };
 
-  return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={styles.header}>
-      <View style={styles.headerActionsPlaceholder} />
-      <Text style={[FONTS.fs_20_semibold, styles.title]}>소개글</Text>
+  const dismissKeyboard = () => {
+    editor.blur();
+    Keyboard.dismiss();
+  };
+
+  return <View style={[styles.screen, Platform.OS === 'ios' && {paddingBottom: keyboardHeight}]}>
+    <View style={styles.header} onTouchEnd={dismissKeyboard}>
+      <Pressable style={styles.headerActionsPlaceholder} onPress={dismissKeyboard} />
+      <Text onPress={dismissKeyboard} style={[FONTS.fs_20_semibold, styles.title]}>소개글</Text>
       <View style={styles.headerActions}>
-        <TouchableOpacity style={styles.headerIcon} disabled={info.empty} onPress={() => setPreview(value => !value)}>
+        <TouchableOpacity style={styles.headerIcon} disabled={info.empty} onPress={() => {
+          dismissKeyboard();
+          setPreview(value => !value);
+        }}>
           {preview ? <BackIcon width={22} height={22} /> : <PreviewIcon width={22} height={22} />}
         </TouchableOpacity>
         <TouchableOpacity style={styles.headerIcon} onPress={onClose}><XBtn width={24} height={24} /></TouchableOpacity>
       </View>
     </View>
-    <ScrollView horizontal style={[styles.toolbarScroll, preview && styles.hidden]} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolbar} keyboardShouldPersistTaps="always">
-      <TouchableOpacity style={[styles.tool, editorState.isBoldActive && styles.toolActive]} onPress={() => editor.toggleBold()}><Text style={[styles.bold, editorState.isBoldActive && styles.toolTextActive]}>B</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.tool, editorState.isUnderlineActive && styles.toolActive]} onPress={() => editor.toggleUnderline()}><Text style={[styles.underline, editorState.isUnderlineActive && styles.toolTextActive]}>U</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.toolWide, editorState.headingLevel === 2 && styles.toolActive]} onPress={() => editor.toggleHeading(2)}><Text style={[styles.toolText, editorState.headingLevel === 2 && styles.toolTextActive]}>제목</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.toolWide, editorState.isBlockquoteActive && styles.toolActive]} onPress={() => editor.toggleBlockquote()}><Text style={[styles.toolText, editorState.isBlockquoteActive && styles.toolTextActive]}>인용</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.tool, editorState.isBulletListActive && styles.toolActive]} onPress={() => editor.toggleBulletList()}><Text style={[styles.toolText, editorState.isBulletListActive && styles.toolTextActive]}>•</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.tool, editorState.isOrderedListActive && styles.toolActive]} onPress={() => editor.toggleOrderedList()}><Text style={[styles.toolText, editorState.isOrderedListActive && styles.toolTextActive]}>1.</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.tool} onPress={addImages} disabled={uploading}>{uploading ? <ActivityIndicator size="small" /> : <ImageAddIcon width={20} height={19} />}</TouchableOpacity>
+    <ScrollView horizontal style={[styles.toolbarScroll, preview && styles.hidden]} showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.toolbar, {flexGrow: 1}]} keyboardShouldPersistTaps="always">
+      <Pressable style={StyleSheet.absoluteFill} onPress={dismissKeyboard} />
+      <TouchableOpacity style={[styles.tool, editorState.isBoldActive && styles.toolActive]} onPress={() => {editor.toggleBold(); dismissKeyboard();}}><Text style={[styles.bold, editorState.isBoldActive && styles.toolTextActive]}>B</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.tool, editorState.isUnderlineActive && styles.toolActive]} onPress={() => {editor.toggleUnderline(); dismissKeyboard();}}><Text style={[styles.underline, editorState.isUnderlineActive && styles.toolTextActive]}>U</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.toolWide, editorState.headingLevel === 2 && styles.toolActive]} onPress={() => {editor.toggleHeading(2); dismissKeyboard();}}><Text style={[styles.toolText, editorState.headingLevel === 2 && styles.toolTextActive]}>제목</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.toolWide, editorState.isBlockquoteActive && styles.toolActive]} onPress={() => {editor.toggleBlockquote(); dismissKeyboard();}}><Text style={[styles.toolText, editorState.isBlockquoteActive && styles.toolTextActive]}>인용</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.tool, editorState.isBulletListActive && styles.toolActive]} onPress={() => {editor.toggleBulletList(); dismissKeyboard();}}><Text style={[styles.toolText, editorState.isBulletListActive && styles.toolTextActive]}>•</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.tool, editorState.isOrderedListActive && styles.toolActive]} onPress={() => {editor.toggleOrderedList(); dismissKeyboard();}}><Text style={[styles.toolText, editorState.isOrderedListActive && styles.toolTextActive]}>1.</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.tool} onPress={() => {dismissKeyboard(); addImages();}} disabled={uploading}>{uploading ? <ActivityIndicator size="small" /> : <ImageAddIcon width={20} height={19} />}</TouchableOpacity>
     </ScrollView>
     <View style={[styles.editorFrame, preview && styles.hidden]}>
       <RichText
@@ -132,23 +145,50 @@ const Editor = ({initialDocument, onClose, onSelect}) => {
       />
     </View>
     {preview && <ScrollView style={styles.preview} contentContainerStyle={styles.previewContent}><RichIntroContent document={document} /></ScrollView>}
-    {!preview && !!(error || validation) && <Text style={[styles.error, {bottom: Math.max(insets.bottom, 24) + 48}]}>{error || validation}</Text>}
-    <TouchableOpacity style={[styles.submit, {bottom: Math.max(insets.bottom, 24)}, (!!validation || uploading || !document) && styles.disabled]} disabled={!!validation || uploading || !document} onPress={() => onSelect({introContent: {schemaVersion: 1, document}})}><Text style={[FONTS.fs_14_medium, styles.submitText]}>적용하기</Text><CheckWhite width={20} height={20} /></TouchableOpacity>
-  </KeyboardAvoidingView>;
+    {!preview && !!(error || validation) && <Text onPress={dismissKeyboard} style={styles.error}>{error || validation}</Text>}
+    <View onTouchEnd={dismissKeyboard} style={[styles.footer, {paddingBottom: keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 24)}]}>
+      <TouchableOpacity style={[styles.submit, (!!validation || uploading || !document) && styles.disabled]} disabled={!!validation || uploading || !document} onPress={() => onSelect({introContent: {schemaVersion: 1, document}})}><Text style={[FONTS.fs_14_medium, styles.submitText]}>적용하기</Text><CheckWhite width={20} height={20} /></TouchableOpacity>
+    </View>
+  </View>;
 };
 
 const MeetEventModal = ({visible, onClose, onSelect, initialIntroContent, initialEvents = []}) => {
+  const editorRef = useRef(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow', event => {
+      const overlap = Dimensions.get('screen').height - event.endCoordinates.screenY;
+      setKeyboardHeight(Math.max(0, overlap));
+    });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [visible]);
+  const handleBackdropPress = () => {
+    if (keyboardHeight > 0 || Keyboard.isVisible()) {
+      editorRef.current?.blur();
+      Keyboard.dismiss();
+      return;
+    }
+    onClose();
+  };
   const supported = !initialIntroContent || isSupportedIntroContent(initialIntroContent);
   const initialDocument = trimLeadingEmptyBlocks(initialIntroContent?.document ?? legacyEventsToDocument(initialEvents));
   return <Modal visible={visible} transparent animationType="slide" presentationStyle="overFullScreen" onRequestClose={onClose}>
     <View style={styles.overlay}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={handleBackdropPress} />
       <View style={styles.modalContainer}>
-        {supported ? <View style={styles.screen}><Editor key={visible ? JSON.stringify(initialDocument).length : 'closed'} initialDocument={initialDocument} onClose={onClose} onSelect={value => {onSelect(value); onClose();}} /></View> : <View style={styles.unsupported}><Text style={styles.unsupportedText}>이 앱에서 지원하지 않는 소개글 버전이에요. 기존 내용을 보호하기 위해 수정할 수 없어요.</Text><TouchableOpacity onPress={onClose}><Text style={styles.closeText}>닫기</Text></TouchableOpacity></View>}
+        {supported ? <View style={styles.screen}><Editor key={visible ? JSON.stringify(initialDocument).length : 'closed'} initialDocument={initialDocument} keyboardHeight={keyboardHeight} editorRef={editorRef} onClose={onClose} onSelect={value => {onSelect(value); onClose();}} /></View> : <View style={styles.unsupported}><Text style={styles.unsupportedText}>이 앱에서 지원하지 않는 소개글 버전이에요. 기존 내용을 보호하기 위해 수정할 수 없어요.</Text><TouchableOpacity onPress={onClose}><Text style={styles.closeText}>닫기</Text></TouchableOpacity></View>}
       </View>
     </View>
   </Modal>;
 };
 
-const styles = StyleSheet.create({overlay: {flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.modal_background}, modalContainer: {height: Math.round(Dimensions.get('window').height * 0.9), backgroundColor: COLORS.grayscale_0, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', paddingTop: 14}, screen: {flex: 1, backgroundColor: COLORS.grayscale_0}, header: {height: 28, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}, headerActionsPlaceholder: {width: 64}, headerActions: {width: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}, headerIcon: {width: 28, height: 28, alignItems: 'center', justifyContent: 'center'}, title: {color: COLORS.grayscale_900}, toolbarScroll: {flexGrow: 0, flexShrink: 0, height: 60}, toolbar: {flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10}, tool: {width: 36, height: 36, borderRadius: 9, backgroundColor: COLORS.grayscale_100, alignItems: 'center', justifyContent: 'center'}, toolWide: {height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: COLORS.grayscale_100, alignItems: 'center', justifyContent: 'center'}, toolActive: {backgroundColor: COLORS.primary_blue}, toolText: {...FONTS.fs_14_medium, color: COLORS.grayscale_800}, toolTextActive: {color: COLORS.grayscale_0}, bold: {fontSize: 18, fontWeight: '700'}, underline: {fontSize: 17, textDecorationLine: 'underline'}, editorFrame: {flex: 1, marginTop: 2, marginBottom: 64, overflow: 'hidden'}, editor: {flex: 1, backgroundColor: COLORS.grayscale_0}, hidden: {display: 'none'}, preview: {flex: 1, marginTop: 14, marginBottom: 64}, previewContent: {paddingHorizontal: 20, paddingBottom: 24}, error: {...FONTS.fs_12_regular, position: 'absolute', left: 20, right: 20, zIndex: 2, color: COLORS.semantic_red, backgroundColor: COLORS.grayscale_0, paddingVertical: 6}, submit: {position: 'absolute', right: 20, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, backgroundColor: COLORS.primary_blue, flexDirection: 'row', alignItems: 'center', gap: 10}, disabled: {backgroundColor: COLORS.grayscale_300}, submitText: {color: COLORS.grayscale_0}, unsupported: {flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 20}, unsupportedText: {...FONTS.fs_16_regular, textAlign: 'center', color: COLORS.grayscale_700}, closeText: {...FONTS.fs_16_semibold, color: COLORS.primary_blue}});
+const styles = StyleSheet.create({overlay: {flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.modal_background}, modalContainer: {height: Math.round(Dimensions.get('window').height * 0.9), backgroundColor: COLORS.grayscale_0, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', paddingTop: 14}, screen: {flex: 1, backgroundColor: COLORS.grayscale_0}, header: {height: 28, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}, headerActionsPlaceholder: {width: 64, height: 28}, headerActions: {width: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}, headerIcon: {width: 28, height: 28, alignItems: 'center', justifyContent: 'center'}, title: {color: COLORS.grayscale_900}, toolbarScroll: {flexGrow: 0, flexShrink: 0, height: 60}, toolbar: {flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10}, tool: {width: 36, height: 36, borderRadius: 9, backgroundColor: COLORS.grayscale_100, alignItems: 'center', justifyContent: 'center'}, toolWide: {height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: COLORS.grayscale_100, alignItems: 'center', justifyContent: 'center'}, toolActive: {backgroundColor: COLORS.primary_blue}, toolText: {...FONTS.fs_14_medium, color: COLORS.grayscale_800}, toolTextActive: {color: COLORS.grayscale_0}, bold: {fontSize: 18, fontWeight: '700'}, underline: {fontSize: 17, textDecorationLine: 'underline'}, editorFrame: {flex: 1, marginTop: 2, overflow: 'hidden'}, editor: {flex: 1, backgroundColor: COLORS.grayscale_0}, hidden: {display: 'none'}, preview: {flex: 1, marginTop: 14}, previewContent: {paddingHorizontal: 20, paddingBottom: 24}, error: {...FONTS.fs_12_regular, marginHorizontal: 20, color: COLORS.semantic_red, backgroundColor: COLORS.grayscale_0, paddingVertical: 6}, footer: {flexShrink: 0, paddingTop: 8, paddingHorizontal: 20}, submit: {alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, backgroundColor: COLORS.primary_blue, flexDirection: 'row', alignItems: 'center', gap: 10}, disabled: {backgroundColor: COLORS.grayscale_300}, submitText: {color: COLORS.grayscale_0}, unsupported: {flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 20}, unsupportedText: {...FONTS.fs_16_regular, textAlign: 'center', color: COLORS.grayscale_700}, closeText: {...FONTS.fs_16_semibold, color: COLORS.primary_blue}});
 export default MeetEventModal;

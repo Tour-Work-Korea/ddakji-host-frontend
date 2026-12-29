@@ -25,6 +25,35 @@ const hostMeetApi = {
   getTemplateDailyParties: (templateId) =>
     api.get(`/host/parties/templates/${templateId}/daily`),
 
+  getTemplateReviews: (templateId, params, signal) =>
+    api.get(`/host/parties/templates/${templateId}/reviews`, {params, signal}),
+
+  // 콘텐츠 시작 전날 참가자에게 함께 전달할 사장님 안내
+  getPartyReminderNote: templateId =>
+    api.get(`/host/parties/templates/${templateId}/reminder-note`),
+
+  updatePartyReminderNote: (templateId, note) =>
+    api.put(`/host/parties/templates/${templateId}/reminder-note`, {note}),
+
+  // 콘텐츠 회차 채팅 상태 및 외부 회원 초대 관리
+  getPartyChatStatus: partyId =>
+    api.get(`/host/parties/instances/${partyId}/chat`),
+
+  getPartyChatInvitations: partyId =>
+    api.get(`/host/parties/instances/${partyId}/chat/invitations`),
+
+  invitePartyChatUser: (partyId, userId) =>
+    api.put(`/host/parties/instances/${partyId}/chat/invitations/${userId}`),
+
+  revokePartyChatInvitation: (partyId, userId) =>
+    api.delete(`/host/parties/instances/${partyId}/chat/invitations/${userId}`),
+
+  postReviewReply: (reviewId, reply) =>
+    api.post(`/host/party-reviews/${reviewId}/replies`, {reply}),
+
+  requestReviewDeletion: (reviewId, reason) =>
+    api.post(`/host/party-reviews/${reviewId}/delete-requests`, {reason}),
+
   // 파티 공고 등록
   createParty: (data) =>
     api.post('/host/parties/templates', data),

@@ -23,6 +23,10 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import LogoIcon from '@assets/images/logo_blue.svg';
 import BellIcon from '@assets/images/bell_gray.svg';
+import ChatIcon from '@assets/images/chat_gray.svg';
+import HeaderUnreadBadge from '@components/HeaderUnreadBadge';
+import useHostChatRooms from '@hooks/useHostChatRooms';
+import {chatUnreadCount} from '@utils/api/hostChatApi';
 import MenuIcon from '@assets/images/menu_gray.svg';
 import RightArrowIcon from '@assets/images/chevron_right_gray.svg';
 import HomeBannerBg from '@assets/images/home/home_banner_bg.png';
@@ -76,6 +80,8 @@ const HostHome = () => {
   const hostProfile = useUserStore(state => state.hostProfile);
   const [homeNotices, setHomeNotices] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const {rooms: chatRooms} = useHostChatRooms();
+  const unreadChatCount = chatRooms.reduce((count, room) => count + chatUnreadCount(room), 0);
 
   const guesthouseProfiles = hostProfile?.guesthouseProfiles ?? [];
   const hasGuesthouseProfiles = guesthouseProfiles.length > 0;
@@ -180,16 +186,18 @@ const HostHome = () => {
           <View style={styles.headerActions}>
             <TouchableOpacity
               style={styles.headerIconButton}
+              accessibilityRole="button"
+              accessibilityLabel="채팅함"
+              onPress={() => navigateWithLoginGuard('HostChatInbox')}>
+              <ChatIcon width={21} height={21} />
+              <HeaderUnreadBadge count={unreadChatCount} styles={styles} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerIconButton}
               activeOpacity={0.8}
               onPress={handlePressNotificationCenter}>
               <BellIcon width={18} height={18} />
-              {unreadCount > 0 ? (
-                <View style={styles.unreadBadge}>
-                  <Text style={[FONTS.fs_12_medium, styles.unreadBadgeText]}>
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </Text>
-                </View>
-              ) : null}
+              <HeaderUnreadBadge count={unreadCount} styles={styles} />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.headerIconButton}

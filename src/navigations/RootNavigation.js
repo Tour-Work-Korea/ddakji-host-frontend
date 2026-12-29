@@ -9,6 +9,8 @@ import useGuesthouseMetaStore from '@stores/guesthouseMetaStore';
 import undefinedStack from './undefinedStack';
 
 import MainStack from '@screens/app/MainStack';
+import HostChatInbox from '@screens/meet/HostChatInbox';
+import HostChatRoom from '@screens/meet/HostChatRoom';
 
 import {
   EmployDetail,
@@ -125,6 +127,12 @@ const RootNavigation = () => {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="MainTabs" component={MainStack} />
         <Stack.Screen name="Login" component={Login} />
+        <Stack.Screen name="HostChatInbox" component={HostChatInbox} />
+        <Stack.Screen
+          name="HostChatRoom"
+          component={HostChatRoom}
+          getId={({params}) => params?.partyId == null ? undefined : String(params.partyId)}
+        />
         <Stack.Screen name="undefined" component={undefinedStack} />
         <Stack.Screen name="Setting" component={Setting} />
         <Stack.Screen

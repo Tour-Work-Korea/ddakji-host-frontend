@@ -18,6 +18,10 @@ import RoomReservation from './RoomReservation';
 import Staff from './Staff';
 import LogoIcon from '@assets/images/logo_blue.svg';
 import BellIcon from '@assets/images/bell_gray.svg';
+import ChatIcon from '@assets/images/chat_gray.svg';
+import HeaderUnreadBadge from '@components/HeaderUnreadBadge';
+import useHostChatRooms from '@hooks/useHostChatRooms';
+import {chatUnreadCount} from '@utils/api/hostChatApi';
 import MenuIcon from '@assets/images/menu_gray.svg';
 import ChevronDownIcon from '@assets/images/chevron_down_gray.svg';
 import ChevronUpIcon from '@assets/images/chevron_up_gray.svg';
@@ -56,6 +60,7 @@ const GuesthouseManagement = () => {
     ? route.params.initialTab
     : HOME_TAB;
   const routeInitialChip = route.params?.initialChip;
+  const reviewNotificationOpenedAt = route.params?.reviewNotificationOpenedAt;
   const routePartyId = route.params?.partyId;
   const routePartyTemplateId = route.params?.templateId;
   const routePartyReservationId = route.params?.reservationId;
@@ -77,6 +82,8 @@ const GuesthouseManagement = () => {
   const [selectedProfileKey, setSelectedProfileKey] = useState(initialProfileKey);
   const lastSyncedRouteProfileKeyRef = useRef(initialProfileKey);
   const [unreadCount, setUnreadCount] = useState(0);
+  const {rooms: chatRooms} = useHostChatRooms();
+  const unreadChatCount = chatRooms.reduce((count, room) => count + chatUnreadCount(room), 0);
   const [reservationMethod, setReservationMethod] = useState(
     routeReservationMethod || 'closed',
   );
@@ -105,7 +112,7 @@ const GuesthouseManagement = () => {
     if (tabs.includes(routeInitialTab)) {
       setActiveTab(routeInitialTab);
     }
-  }, [routeInitialTab]);
+  }, [routeInitialTab, reviewNotificationOpenedAt]);
 
   useEffect(() => {
     if (!guesthouseProfiles.length) {
@@ -352,16 +359,18 @@ const GuesthouseManagement = () => {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.headerIconButton}
+            accessibilityRole="button"
+            accessibilityLabel="채팅함"
+            onPress={() => navigation.navigate('HostChatInbox')}>
+            <ChatIcon width={21} height={21} />
+            <HeaderUnreadBadge count={unreadChatCount} styles={styles} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerIconButton}
             activeOpacity={0.8}
             onPress={() => navigation.navigate('NotificationCenter')}>
             <BellIcon width={18} height={18} />
-            {unreadCount > 0 ? (
-              <View style={styles.unreadBadge}>
-                <Text style={[FONTS.fs_12_medium, styles.unreadBadgeText]}>
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </Text>
-              </View>
-            ) : null}
+            <HeaderUnreadBadge count={unreadCount} styles={styles} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.headerIconButton}
@@ -463,6 +472,7 @@ const GuesthouseManagement = () => {
         />
       ) : activeTab === INFO_TAB ? (
         <GuesthouseInfo
+          key={reviewNotificationOpenedAt ?? 'guesthouse-info'}
           guesthouseDetail={guesthouseDetail}
           thumbnailImage={thumbnailImage}
           businessName={businessName}
@@ -482,7 +492,9 @@ const GuesthouseManagement = () => {
         <PartyInfo guesthouseId={effectiveGuesthouseId} />
       ) : activeTab === PARTY_RESERVATION_TAB ? (
         <PartyReservation
+          key={reviewNotificationOpenedAt ?? 'party-reservation'}
           guesthouseId={effectiveGuesthouseId}
+          initialChip={routeInitialChip}
           initialTemplateId={routePartyTemplateId}
           initialPartyId={routePartyId}
           initialReservationId={routePartyReservationId}

@@ -12,6 +12,7 @@ import {CommonActions, useNavigation} from '@react-navigation/native';
 import ButtonWhite from '@components/ButtonWhite';
 import AlertModal from '@components/modals/AlertModal';
 import {tryLogin} from '@utils/auth/login';
+import {resumeHostChatNotification} from '@utils/notifications';
 
 import styles from '../Login.styles';
 import ShowPassword from '@assets/images/show_password.svg';
@@ -72,6 +73,7 @@ export default function LoginByEmail({route}) {
           routes: [{name: 'MainTabs'}],
         }),
       );
+      resumeHostChatNotification();
     } catch (error) {
       console.warn(`${userRole} 로그인 실패:`, error);
       setErrorModal({
