@@ -1,4 +1,25 @@
+import axios from 'axios';
+import useUserStore from '@stores/userStore';
+import {tryRefresh} from '@utils/auth/login';
 import api from './axiosInstance';
+
+// The normal client logs response bodies in development, so use a quiet request for the invitation token.
+export async function createPartyChatInvitationLink(partyId) {
+  const request = () => axios.post(
+    `/host/parties/instances/${partyId}/chat/invitation-links`, null, {
+      baseURL: process.env.API_BASE_URL,
+      withCredentials: true,
+      timeout: 5000,
+      headers: {Authorization: `Bearer ${useUserStore.getState().accessToken}`},
+    },
+  );
+  try {
+    return await request();
+  } catch (error) {
+    if (error.response?.status !== 401 || !(await tryRefresh())) throw error;
+    return request();
+  }
+}
 
 const hostMeetApi = {
   // 오늘 파티 전체 조회
@@ -35,18 +56,9 @@ const hostMeetApi = {
   updatePartyReminderNote: (templateId, note) =>
     api.put(`/host/parties/templates/${templateId}/reminder-note`, {note}),
 
-  // 콘텐츠 회차 채팅 상태 및 외부 회원 초대 관리
+  // 콘텐츠 회차 채팅 상태
   getPartyChatStatus: partyId =>
     api.get(`/host/parties/instances/${partyId}/chat`),
-
-  getPartyChatInvitations: partyId =>
-    api.get(`/host/parties/instances/${partyId}/chat/invitations`),
-
-  invitePartyChatUser: (partyId, userId) =>
-    api.put(`/host/parties/instances/${partyId}/chat/invitations/${userId}`),
-
-  revokePartyChatInvitation: (partyId, userId) =>
-    api.delete(`/host/parties/instances/${partyId}/chat/invitations/${userId}`),
 
   postReviewReply: (reviewId, reply) =>
     api.post(`/host/party-reviews/${reviewId}/replies`, {reply}),

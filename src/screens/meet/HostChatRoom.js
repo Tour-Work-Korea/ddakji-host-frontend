@@ -11,7 +11,6 @@ import DownIcon from '@assets/images/chevron_down_black.svg';
 import PlusIcon from '@assets/images/plus_black.svg';
 import HostChatTools from './HostChatTools';
 import {ChatAttachmentContent, ChatAttachmentPicker, uploadChatPhoto} from './HostChatAttachments';
-import {CommunicationSheet} from '../GuesthouseManagement/PartyReservation/Settings/PartyCommunication';
 import ButtonScarlet from '@components/ButtonScarlet';
 import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
@@ -36,7 +35,7 @@ export default function HostChatRoom({route}) {
   const [sending, setSending] = useState(false);
   const [attachment, setAttachment] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [tool, setTool] = useState(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const keyboardFrame = useRef(null);
@@ -300,7 +299,7 @@ export default function HostChatRoom({route}) {
               <SearchIcon width={22} height={22} />
             </Pressable>
             <Pressable style={styles.back} accessibilityRole="button" accessibilityLabel="채팅방 관리"
-              onPress={() => setTool('menu')}>
+              onPress={() => setToolsOpen(true)}>
               <MenuIcon width={18} height={18} />
             </Pressable>
           </>
@@ -397,13 +396,9 @@ export default function HostChatRoom({route}) {
           <Text style={[styles.sendText, (!connected || sending || photoBusy || !draft.trim()) && styles.sendDisabled]}>보내기</Text>
         </Pressable>
       </View>}
-      {tool === 'invitations' ? (
-        <CommunicationSheet mode="chat" partyId={partyId} insideRoom onClose={() => setTool(null)} />
-      ) : tool ? (
-        <HostChatTools roomId={roomId} onExit={() => setTool(null)}
-          messages={messages}
-          onInvitations={() => setTool('invitations')} />
-      ) : null}
+      {toolsOpen && (
+        <HostChatTools roomId={roomId} partyId={partyId} onExit={() => setToolsOpen(false)} messages={messages} />
+      )}
       {attachment && <ChatAttachmentPicker onClose={() => setAttachment(false)} onPhoto={choosePhoto} />}
     </KeyboardAvoidingView>
     </View>
