@@ -7,8 +7,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import CloseIcon from '@assets/images/chat_close_black.svg';
 import PersonIcon from '@assets/images/person20_black.svg';
 import BellIcon from '@assets/images/bell_black.svg';
-import Chevron from '@assets/images/chevron_right_black.svg';
 import ButtonScarlet from '@components/ButtonScarlet';
+import HostChatInvitationLink from './HostChatInvitationLink';
 import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
 import {hostChatRoomSession} from '@utils/api/hostChatApi';
@@ -19,7 +19,7 @@ function messageFor(error, fallback) {
     .find(value => typeof value === 'string' && value.trim()) ?? fallback;
 }
 
-export default function HostChatTools({roomId, onExit, onInvitations, messages}) {
+export default function HostChatTools({roomId, partyId, onExit, messages}) {
   const {bottom} = useSafeAreaInsets();
   const [room, setRoom] = useState(null);
   const [members, setMembers] = useState([]);
@@ -105,13 +105,9 @@ export default function HostChatTools({roomId, onExit, onInvitations, messages})
             ))}
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
             {!!error && !room && <ButtonScarlet title="다시 불러오기" onPress={() => setReload(value => value + 1)} />}
-            <Pressable accessibilityRole="button" style={styles.option} onPress={onInvitations}>
-              <View style={styles.icon}><PersonIcon width={20} height={20} /></View>
-              <Text style={[styles.heading, styles.grow]}>참여자 초대·회수</Text>
-              <Chevron width={20} height={20} />
-            </Pressable>
             {room && (
               <>
+                <HostChatInvitationLink partyId={partyId} />
                 <View style={styles.option}>
                   <View style={styles.icon}><BellIcon width={16} height={16} /></View>
                   <Text style={[styles.heading, styles.grow]}>이 방 알림</Text>
