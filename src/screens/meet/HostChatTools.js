@@ -108,7 +108,7 @@ export default function HostChatTools({roomId, partyId, onExit, messages}) {
             {!!error && !room && <ButtonScarlet title="다시 불러오기" onPress={() => setReload(value => value + 1)} />}
             {room && (
               <>
-                <HostChatInvitationLink partyId={partyId} />
+                <HostChatInvitationLink key={partyId} partyId={partyId} canCopy />
                 <View style={styles.option}>
                   <View style={styles.icon}><BellIcon width={16} height={16} /></View>
                   <Text style={[styles.heading, styles.grow]}>이 방 알림</Text>
