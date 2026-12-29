@@ -10,7 +10,11 @@ import {resolveNotificationLink} from './notificationLink';
 import {navigate, navigationRef} from '@utils/navigationService';
 import {promptLoginRequired} from './auth/requireLogin';
 import {listHostPartyChatRooms} from './api/hostChatApi';
-import {chatNotificationId, isHostPartyChatNotification} from './partyChatNotification';
+import {
+  chatNotificationId,
+  isHostPartyChatNotification,
+  isPartyChatMessageNotification,
+} from './partyChatNotification';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const foregroundListeners = new Set();
@@ -499,11 +503,13 @@ export const openNotificationTarget = async remoteMessage => {
         return;
       }
     }
-    const detail = await readNotificationDetail(remoteMessage);
+    const detail = isPartyChatMessageNotification(data)
+      ? null
+      : await readNotificationDetail(remoteMessage);
     if (isHostPartyChatNotification(data) || isHostPartyChatNotification(detail)) {
       let partyId = chatNotificationId(detail?.partyId, data.partyId, data.targetPartyId);
       const roomId = chatNotificationId(detail?.roomId, data.roomId, data.targetRoomId);
-      let title = detail?.partyTitle || data.partyTitle;
+      let title = data.roomTitle || detail?.partyTitle || data.partyTitle;
       if (!partyId && roomId) {
         try {
           const rooms = await listHostPartyChatRooms();
@@ -515,7 +521,7 @@ export const openNotificationTarget = async remoteMessage => {
         }
       }
       if (await waitForNavigationReady()) {
-        if (partyId) navigate('HostChatRoom', {partyId, title: title || '콘텐츠 채팅'});
+        if (partyId) navigate('HostChatRoom', {partyId, roomId, title: title || '콘텐츠 채팅'});
         else navigate('HostChatInbox');
       }
       return;
@@ -593,6 +599,13 @@ export const handleBackgroundMessage = async remoteMessage => {
 };
 
 export const handleForegroundMessage = async remoteMessage => {
+  const data = normalizeNotificationPayload(remoteMessage);
+  const roomId = chatNotificationId(data.roomId, data.targetRoomId);
+  const route = navigationRef.getCurrentRoute();
+  if (isPartyChatMessageNotification(data) && roomId &&
+      route?.name === 'HostChatRoom' && String(route.params?.roomId) === String(roomId)) {
+    return;
+  }
   emitForegroundNotification(remoteMessage);
 };
 

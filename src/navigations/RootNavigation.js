@@ -1,3 +1,4 @@
+import PartyReservationDetail from '@screens/meet/PartyReservationDetail';
 import React, { useEffect } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigationContainer } from '@react-navigation/native';
@@ -231,6 +232,7 @@ const RootNavigation = () => {
           component={MyMeetTypeSelect}
         />
         <Stack.Screen name="MyMeetAdd" component={MyMeetAdd} />
+        <Stack.Screen name="PartyReservationDetail" component={PartyReservationDetail} />
         <Stack.Screen
           name="ReservationCancelList"
           component={ReservationCancelList}

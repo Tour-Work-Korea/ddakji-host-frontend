@@ -51,7 +51,8 @@ export default function HostChatRoom({route}) {
   const [searchError, setSearchError] = useState('');
   const searchRequest = useRef(null);
   const positions = useRef({});
-  const anchor = results?.[index]?.messageId;
+  const searchResult = results?.[index];
+  const anchor = searchResult?.messageId;
   const searchOpenRef = useRef(false);
 
   useEffect(() => {
@@ -113,10 +114,12 @@ export default function HostChatRoom({route}) {
           let frame;
           try { frame = JSON.parse(event.data); } catch { return; }
           if (frame.type === 'ACK' && pending.current && frame.payload?.clientMessageId === pending.current.id) {
-            const wasText = pending.current.kind === 'TEXT';
+            const sentDraft = pending.current.sentDraft;
             pending.current = null;
             setSending(false);
-            if (wasText) setDraft('');
+            if (sentDraft != null) {
+              setDraft(current => current === sentDraft ? '' : current);
+            }
           }
           if (frame.type === 'ERROR') {
             pending.current = null;
@@ -227,7 +230,10 @@ export default function HostChatRoom({route}) {
   const sendMessage = (contentKind, content, payload) => {
     if (!content || pending.current || socket.current?.readyState !== WebSocket.OPEN) return;
     const clientMessageId = `host-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    pending.current = {id: clientMessageId, kind: contentKind};
+    pending.current = {
+      id: clientMessageId,
+      sentDraft: contentKind === 'TEXT' ? draft : null,
+    };
     setSending(true);
     try {
       socket.current.send(JSON.stringify({
@@ -315,13 +321,15 @@ export default function HostChatRoom({route}) {
         ))}
         {messages?.length === 0 && <Text style={styles.secondary}>아직 메시지가 없어요.</Text>}
         {messages?.map((message, index) => {
+          const isSearchTarget = anchor != null && String(anchor) === String(message.messageId);
+          const senderName = (isSearchTarget && searchResult.senderName) || message.senderName;
           const sent = dayjs(message.sentAt);
           const previous = messages[index - 1];
           const showDate = sent.isValid() && !!message.sentAt &&
             (!previous?.sentAt || !sent.isSame(dayjs(previous.sentAt), 'day'));
           return (
             <View key={message.messageId} style={[styles.messageGroup,
-              anchor != null && String(anchor) === String(message.messageId) && styles.searchTarget]}
+              isSearchTarget && styles.searchTarget]}
               onLayout={({nativeEvent: {layout}}) => {
                 const id = String(message.messageId);
                 positions.current[id] = layout.y;
@@ -337,7 +345,7 @@ export default function HostChatRoom({route}) {
                   {!message.mine && <View style={styles.avatar}><PersonIcon width={18} height={18} /></View>}
                   <View style={[styles.messageLayout, message.mine && styles.mineLayout]}>
                     <View style={styles.messageBody}>
-                      {!message.mine && !!message.senderName && <Text style={styles.secondary}>{message.senderName}</Text>}
+                      {!message.mine && !!senderName && <Text style={styles.secondary}>{senderName}</Text>}
                       <View style={message.contentKind === 'IMAGE'
                         ? [styles.photoMessage, message.mine && styles.photoMine]
                         : [styles.bubble, message.mine && styles.mine]}>
@@ -387,7 +395,7 @@ export default function HostChatRoom({route}) {
           onPress={() => { Keyboard.dismiss(); setAttachment(true); }}>
           <PlusIcon width={24} height={24} opacity={connected && !sending && !photoBusy ? 1 : 0.35} />
         </Pressable>
-        <TextInput value={draft} onChangeText={setDraft} editable={connected && !sending}
+        <TextInput value={draft} onChangeText={setDraft} editable={connected}
           accessibilityLabel="메시지" placeholder="메시지를 입력해 주세요" multiline maxLength={2000}
           placeholderTextColor={COLORS.grayscale_400} style={styles.input}
           onFocus={() => scroll.current?.scrollToEnd({animated: true})} />

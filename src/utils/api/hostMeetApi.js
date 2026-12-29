@@ -94,6 +94,9 @@ const hostMeetApi = {
       },
     }),
 
+  getPartyReservationDetail: (reservationId, signal) =>
+    api.get(`/host/parties/reservations/${reservationId}`, {signal}),
+
   // 날짜별 파티 예약 요약 조회
   getPartyReservationSummary: (guesthouseId, date, partyId) =>
     api.get(`/host/parties/daily/${guesthouseId}/reservations/summary`, {

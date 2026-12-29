@@ -6,6 +6,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import api from '@utils/api/axiosInstance';
 import EmptyState from '@components/EmptyState';
 import { openNotificationTarget } from '@utils/notifications';
+import {isChatMessageNotification} from '@utils/partyChatNotification';
 import { FONTS } from '@constants/fonts';
 import { COLORS } from '@constants/colors';
 import useUserStore from '@stores/userStore';
@@ -72,7 +73,7 @@ const formatDate = value => {
 const normalizeType = type => {
   const rawType = String(type || '').toUpperCase();
 
-  if (['PARTY_CHAT_HOST_READY', 'PARTY_CHAT_HOST_MESSAGE'].includes(rawType)) {
+  if (rawType === 'PARTY_CHAT_HOST_READY') {
     return 'partyChat';
   }
 
@@ -163,7 +164,7 @@ const buildNotificationTitle = item => {
 };
 
 const mapNotificationItem = item => {
-  const type = [item?.type, item?.targetType].some(value => normalizeType(value) === 'partyChat')
+  const type = [item?.type, item?.notificationType, item?.targetType].some(value => normalizeType(value) === 'partyChat')
     ? 'partyChat'
     : normalizeType(item?.type ?? item?.targetType);
   return {
@@ -269,7 +270,7 @@ const NotificationCenter = ({route}) => {
       });
 
       const items = extractItems(data);
-      setNotifications(items.map(mapNotificationItem));
+      setNotifications(items.filter(item => !isChatMessageNotification(item)).map(mapNotificationItem));
     } catch (error) {
       console.warn(
         '[NotificationCenter] failed to fetch notifications:',
