@@ -4,24 +4,32 @@ import {tryRefresh} from '@utils/auth/login';
 import api from './axiosInstance';
 
 // The normal client logs response bodies in development, so use a quiet request for the invitation token.
-export async function createPartyChatInvitationLink(partyId) {
-  const request = () => axios.post(
-    `/host/parties/instances/${partyId}/chat/invitation-links`, null, {
-      baseURL: process.env.API_BASE_URL,
-      withCredentials: true,
-      timeout: 5000,
-      headers: {Authorization: `Bearer ${useUserStore.getState().accessToken}`},
-    },
-  );
+async function requestPartyChatInvitationLink(method, partyId, signal) {
+  const request = () => axios.request({
+    method,
+    url: `/host/parties/instances/${partyId}/chat/invitation-link`,
+    signal,
+    baseURL: process.env.API_BASE_URL,
+    withCredentials: true,
+    timeout: 5000,
+    headers: {Authorization: `Bearer ${useUserStore.getState().accessToken}`},
+  });
   try {
     return await request();
   } catch (error) {
-    if (error.response?.status !== 401 || !(await tryRefresh())) throw error;
+    if (signal?.aborted || error.response?.status !== 401 || !(await tryRefresh())) throw error;
     return request();
   }
 }
 
 const hostMeetApi = {
+  getPartyChatInvitationLink: (partyId, signal) =>
+    requestPartyChatInvitationLink('GET', partyId, signal),
+  issuePartyChatInvitationLink: (partyId, signal) =>
+    requestPartyChatInvitationLink('POST', partyId, signal),
+  revokePartyChatInvitationLink: (partyId, signal) =>
+    requestPartyChatInvitationLink('DELETE', partyId, signal),
+
   // 오늘 파티 전체 조회
   getTodayParties: () =>
     api.get('/host/parties/daily'),

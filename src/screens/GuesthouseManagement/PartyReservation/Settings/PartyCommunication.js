@@ -179,7 +179,9 @@ function CommunicationSheet({mode, templateId, partyId, partyDate, onClose}) {
                       <Action label="새로고침" disabled={disabled} onPress={load} />
                     )}
                   </View>
-                  {!!roomId && <HostChatInvitationLink partyId={partyId} disabled={disabled} />}
+                  {['PENDING', 'FAILED', 'READY'].includes(data.status) && (
+                    <HostChatInvitationLink partyId={partyId} canCopy={!!roomId} disabled={disabled} />
+                  )}
                 </>
               )
             )}
