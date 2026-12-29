@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Modal,
   ScrollView,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import {useFocusEffect} from '@react-navigation/native';
 import {COLORS} from '@constants/colors';
 import {FONTS} from '@constants/fonts';
 import hostMeetApi from '@utils/api/hostMeetApi';
@@ -245,8 +246,10 @@ const PartyReservation = ({
     selectedPartyId,
   ]);
 
-  useEffect(() => {
+  const loadedDailyScope = useRef(null);
+  useFocusEffect(useCallback(() => {
     if (!selectedTemplateId) {
+      loadedDailyScope.current = null;
       setApplicationType(null);
       setDailyParties([]);
       setSelectedPartyId(null);
@@ -255,13 +258,17 @@ const PartyReservation = ({
     }
 
     let isMounted = true;
+    const scope = JSON.stringify([selectedTemplateId, initialPartyId]);
+    const refreshing = loadedDailyScope.current === scope;
 
     const fetchDailyParties = async () => {
       try {
-        setIsDailyPartyLoading(true);
-        setApplicationType(null);
-        setDailyParties([]);
-        setSelectedPartyId(null);
+        if (!refreshing) {
+          setIsDailyPartyLoading(true);
+          setApplicationType(null);
+          setDailyParties([]);
+          setSelectedPartyId(null);
+        }
 
         const response =
           await hostMeetApi.getTemplateDailyParties(selectedTemplateId);
@@ -282,16 +289,20 @@ const PartyReservation = ({
             selectedTemplate?.applicationType ??
             (parties.length > 1 ? 'ADVANCE' : 'SAME_DAY'),
         );
+        loadedDailyScope.current = scope;
         setDailyParties(parties);
-        setSelectedPartyId(
-          parties.find(
+        setSelectedPartyId(previous => {
+          if (refreshing && parties.some(party => String(party.partyId) === String(previous))) {
+            return previous;
+          }
+          return parties.find(
             party => String(party.partyId) === String(initialPartyId),
           )?.partyId ??
             parties[0]?.partyId ??
-            null,
-        );
+            null;
+        });
       } catch (error) {
-        if (!isMounted) {
+        if (!isMounted || refreshing) {
           return;
         }
         setApplicationType(selectedTemplate?.applicationType ?? null);
@@ -313,7 +324,7 @@ const PartyReservation = ({
     initialPartyId,
     selectedTemplate?.applicationType,
     selectedTemplateId,
-  ]);
+  ]));
 
   useEffect(() => {
     const templates = opensReviewTab ? reviewTemplates : partyTemplates;

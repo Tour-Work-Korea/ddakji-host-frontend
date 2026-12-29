@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 
 import Header from '@components/Header';
@@ -70,6 +70,7 @@ const formatPhoneNumber = phone => {
 };
 
 const normalizeCanceledReservation = item => ({
+  reservationId: item?.reservationId,
   id: item?.reservationId ?? `${item?.phoneNumber}-${item?.actionTime}`,
   name: item?.reserverName ?? '',
   gender: mapGenderLabel(item?.gender),
@@ -80,6 +81,7 @@ const normalizeCanceledReservation = item => ({
 });
 
 const ReservationCancelList = () => {
+  const navigation = useNavigation();
   const route = useRoute();
   const initialSelectedDate = route?.params?.selectedDate ?? getTodayLocalDate();
   const guesthouseId = route?.params?.guesthouseId ?? null;
@@ -219,7 +221,14 @@ const ReservationCancelList = () => {
           <View style={styles.listSection}>
             {reservations.map(item => (
               <View key={item.id} style={styles.reservationCard}>
-                <View style={styles.reservationInfo}>
+                <TouchableOpacity
+                  style={styles.reservationInfo}
+                  disabled={item.reservationId == null}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name} 신청 상세 보기`}
+                  onPress={() => navigation.navigate('PartyReservationDetail', {
+                    reservationId: item.reservationId, partyTitle, partyDate: initialSelectedDate,
+                  })}>
                   <View style={styles.nameRow}>
                     <Text style={[FONTS.fs_16_semibold, styles.nameText]}>
                       {item.name}
@@ -255,7 +264,7 @@ const ReservationCancelList = () => {
                       {item.phone}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   activeOpacity={0.8}

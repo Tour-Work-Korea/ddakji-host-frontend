@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import notificationApi from '@utils/api/notificationApi';
+import {isChatMessageNotification} from '@utils/partyChatNotification';
 import useUserStore from '@stores/userStore';
 
 export const useGuesthouseProfiles = () => {
@@ -10,7 +11,7 @@ export const useGuesthouseProfiles = () => {
     try {
       const { data } = await notificationApi.getMyNotifications();
       const content = Array.isArray(data?.content) ? data.content : Array.isArray(data) ? data : [];
-      setNotifications(content);
+      setNotifications(content.filter(item => !isChatMessageNotification(item)));
     } catch (error) {
       console.warn('Failed to fetch notifications for noticeCount', error?.message);
     }

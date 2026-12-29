@@ -53,7 +53,8 @@ export default function HostChatTools({roomId, partyId, onExit, messages}) {
         );
         setRoom(detail.data);
         setMembers(participants);
-        const names = await Promise.allSettled(participants.map(async member => {
+        const membersWithoutName = participants.filter(member => !member.displayName?.trim());
+        const names = await Promise.allSettled(membersWithoutName.map(async member => {
           const {data} = await session.profile(member.userId, controller.signal);
           return [String(member.userId), data.displayName];
         }));
@@ -124,7 +125,8 @@ export default function HostChatTools({roomId, partyId, onExit, messages}) {
                   const message = messages?.find(item =>
                     String(item.senderUserId) === String(member.userId) && item.senderName,
                   );
-                  const name = profiles?.[member.userId]?.trim() || message?.senderName;
+                  const name = member.displayName?.trim() || message?.senderName ||
+                    profiles?.[member.userId]?.trim();
                   return (
                     <View key={member.userId} style={styles.option}>
                       <View style={styles.icon}><PersonIcon width={20} height={20} /></View>

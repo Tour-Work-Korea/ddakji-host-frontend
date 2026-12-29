@@ -125,16 +125,10 @@ function CommunicationSheet({mode, templateId, partyId, partyDate, onClose}) {
                   <View style={[styles.skeleton, {height: 40}]} />
                 </View>
               ) : (
-                <View accessible accessibilityLabel="채팅 상태 불러오는 중" style={styles.loadingChat}>
-                  <View style={styles.banner}>
-                    <View style={[styles.skeleton, {width: 20, height: 20}]} />
-                    <View style={[styles.skeleton, styles.grow, {height: 16}]} />
-                    <View style={[styles.skeleton, {width: 72, height: 20}]} />
-                  </View>
-                  <View style={styles.banner}>
-                    <View style={[styles.skeleton, {width: 24, height: 20}]} />
-                    <View style={[styles.skeleton, {width: 120, height: 16}]} />
-                  </View>
+                <View accessible accessibilityLabel="채팅 상태 불러오는 중" style={styles.banner}>
+                  <View style={[styles.skeleton, {width: 20, height: 20}]} />
+                  <View style={[styles.skeleton, styles.grow, {height: 16}]} />
+                  <View style={[styles.skeleton, {width: 72, height: 20}]} />
                 </View>
               )
             ) : null}
@@ -185,7 +179,7 @@ function CommunicationSheet({mode, templateId, partyId, partyDate, onClose}) {
                       <Action label="새로고침" disabled={disabled} onPress={load} />
                     )}
                   </View>
-                  {data.status !== 'CLOSED' && <HostChatInvitationLink partyId={partyId} disabled={loading} />}
+                  {!!roomId && <HostChatInvitationLink partyId={partyId} disabled={disabled} />}
                 </>
               )
             )}
@@ -213,7 +207,8 @@ export default function PartyCommunication({templateId, partyId, partyDate}) {
           {enabled && <Chevron width={20} height={20} />}
         </Pressable>
       ))}
-      {!!mode && <CommunicationSheet mode={mode} templateId={templateId} partyId={partyId}
+      {!!mode && <CommunicationSheet key={mode === 'chat' ? partyId : templateId}
+        mode={mode} templateId={templateId} partyId={partyId}
         partyDate={partyDate} onClose={() => setMode(null)} />}
     </View>
   );
@@ -232,7 +227,6 @@ const styles = StyleSheet.create({
   body: {...FONTS.fs_14_regular, color: COLORS.grayscale_700},
   content: {gap: 10, paddingTop: 14, paddingBottom: 24},
   grow: {flex: 1},
-  loadingChat: {gap: 10},
   banner: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 44,
     borderRadius: 10, backgroundColor: COLORS.grayscale_100},
   action: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, alignSelf: 'flex-start'},

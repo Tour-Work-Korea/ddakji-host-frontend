@@ -15,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 
@@ -166,6 +166,7 @@ const ReservationCheck = ({
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [reservations, setReservations] = useState([]);
+  const [loadedPartyId, setLoadedPartyId] = useState(null);
   const [maleCount, setMaleCount] = useState(0);
   const [femaleCount, setFemaleCount] = useState(0);
   const reservationScrollRef = useRef(null);
@@ -199,7 +200,7 @@ const ReservationCheck = ({
   }, []);
 
   const fetchReservationSummary = useCallback(
-    async (isMounted = true) => {
+    async (isCurrent = () => true) => {
       if (!guesthouseId || !selectedDailyParty?.partyId) {
         resetReservationSummary();
         return;
@@ -214,7 +215,7 @@ const ReservationCheck = ({
         );
         const data = response?.data ?? {};
 
-        if (!isMounted) {
+        if (!isCurrent()) {
           return;
         }
 
@@ -223,10 +224,11 @@ const ReservationCheck = ({
             ? data.reservations.map(normalizeReservationItem)
             : [],
         );
+        setLoadedPartyId(selectedDailyParty.partyId);
         setMaleCount(Number(data?.maleCount) || 0);
         setFemaleCount(Number(data?.femaleCount) || 0);
       } catch (error) {
-        if (!isMounted) {
+        if (!isCurrent()) {
           return;
         }
 
@@ -239,7 +241,7 @@ const ReservationCheck = ({
           topOffset: MENU_TOAST_TOP_OFFSET,
         });
       } finally {
-        if (isMounted) {
+        if (isCurrent()) {
           setIsSummaryLoading(false);
         }
       }
@@ -247,14 +249,14 @@ const ReservationCheck = ({
     [guesthouseId, resetReservationSummary, selectedDailyParty],
   );
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!guesthouseId || !selectedDailyParty?.partyId) {
       resetReservationSummary();
       return;
     }
 
     let isMounted = true;
-    fetchReservationSummary(isMounted);
+    fetchReservationSummary(() => isMounted);
 
     return () => {
       isMounted = false;
@@ -264,7 +266,7 @@ const ReservationCheck = ({
     guesthouseId,
     resetReservationSummary,
     selectedDailyParty,
-  ]);
+  ]));
 
   const summaryCards = useMemo(
     () => [
@@ -365,7 +367,7 @@ const ReservationCheck = ({
         position: 'top',
         topOffset: MENU_TOAST_TOP_OFFSET,
       });
-      fetchReservationSummary(true);
+      fetchReservationSummary();
     } catch (error) {
       Toast.show({
         type: 'error',
@@ -421,7 +423,7 @@ const ReservationCheck = ({
         position: 'top',
         topOffset: MENU_TOAST_TOP_OFFSET,
       });
-      fetchReservationSummary(true);
+      fetchReservationSummary();
     } catch (error) {
       setIsSubmittingReject(false);
       Toast.show({
@@ -502,7 +504,14 @@ const ReservationCheck = ({
           styles.reservationCard,
           isNotificationTarget && styles.reservationCardHighlighted,
         ]}>
-        <View style={styles.reservationInfo}>
+        <TouchableOpacity
+          style={styles.reservationInfo}
+          disabled={item.reservationId == null}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name} 신청 상세 보기`}
+          onPress={() => navigation.navigate('PartyReservationDetail', {
+            reservationId: item.reservationId, partyTitle, partyDate: selectedDate,
+          })}>
           <View style={styles.nameRow}>
             <Text style={[FONTS.fs_16_semibold, styles.nameText]}>
               {item.name}
@@ -545,7 +554,7 @@ const ReservationCheck = ({
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </TouchableOpacity>
 
         {isWaiting ? (
           <View style={styles.actionGroup}>
@@ -553,6 +562,7 @@ const ReservationCheck = ({
               <TouchableOpacity
                 activeOpacity={0.8}
                 style={styles.approveButton}
+                disabled={isSummaryLoading}
                 onPress={() => handleApprove(item.partyId, item.reservationId)}>
                 <Text style={[FONTS.fs_12_medium, styles.approveButtonText]}>
                   신청 승인
@@ -563,6 +573,7 @@ const ReservationCheck = ({
               <TouchableOpacity
                 activeOpacity={0.8}
                 style={styles.rejectButton}
+                disabled={isSummaryLoading}
                 onPress={() => handleOpenRejectModal(item)}>
                 <Text style={[FONTS.fs_12_medium, styles.rejectButtonText]}>
                   반려
@@ -692,7 +703,7 @@ const ReservationCheck = ({
               </Text>
             </TouchableOpacity>
 
-            {isSummaryLoading ? (
+            {isSummaryLoading && (loadedPartyId !== selectedDailyParty?.partyId || !reservations.length) ? (
               <View style={styles.feedbackContainer}>
                 <ActivityIndicator color={COLORS.primary_orange} />
               </View>
