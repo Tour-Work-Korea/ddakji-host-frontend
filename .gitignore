@@ -86,3 +86,6 @@ ios/GoogleService-Info.plist
 .env
 .env.*
 !.env.example
+
+# Local agent instructions
+AGENTS.md

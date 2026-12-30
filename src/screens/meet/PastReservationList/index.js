@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Calendar } from 'react-native-calendars';
-import { useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 
 import Header from '@components/Header';
@@ -86,6 +86,7 @@ const normalizeReservation = (item, isCanceled = false) => {
   }
 
   return {
+    reservationId: item?.reservationId,
     id: item?.reservationId ?? `${item?.phoneNumber}-${item?.actionTime}`,
     name: item?.reserverName ?? '',
     gender: mapGenderLabel(item?.gender),
@@ -113,6 +114,7 @@ const getGuesthouseId = party =>
   party?.guesthouseId ?? party?.guesthouse?.guesthouseId;
 
 const PastReservationList = () => {
+  const navigation = useNavigation();
   const route = useRoute();
   const today = useMemo(() => getTodayLocalDate(), []);
   const yesterday = useMemo(() => shiftDate(today, -1), [today]);
@@ -126,6 +128,7 @@ const PastReservationList = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [reservations, setReservations] = useState([]);
+  const [loadedPartyId, setLoadedPartyId] = useState(null);
   const [maleCount, setMaleCount] = useState(0);
   const [femaleCount, setFemaleCount] = useState(0);
   const [partyInstances, setPartyInstances] = useState([]);
@@ -212,7 +215,7 @@ const PastReservationList = () => {
     };
   }, [guesthouseId, templateId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!guesthouseId || !scopedPartyId) {
       setReservations([]);
       setMaleCount(0);
@@ -242,6 +245,7 @@ const PastReservationList = () => {
           : [];
 
         setReservations([...activeList, ...canceledList]);
+        setLoadedPartyId(scopedPartyId);
         setMaleCount(Number(data?.maleCount) || 0);
         setFemaleCount(Number(data?.femaleCount) || 0);
       } catch (error) {
@@ -268,7 +272,7 @@ const PastReservationList = () => {
     return () => {
       isMounted = false;
     };
-  }, [guesthouseId, scopedPartyId, selectedDate]);
+  }, [guesthouseId, scopedPartyId, selectedDate]));
 
   const summaryCards = useMemo(
     () => [
@@ -433,7 +437,7 @@ const PastReservationList = () => {
           </Text>
         </View>
 
-        {isLoading || isPartyHistoryLoading ? (
+        {(isLoading && (loadedPartyId !== scopedPartyId || !reservations.length)) || isPartyHistoryLoading ? (
           <View style={styles.feedbackContainer}>
             <ActivityIndicator color={COLORS.primary_orange} />
           </View>
@@ -453,7 +457,14 @@ const PastReservationList = () => {
           <View style={styles.listSection}>
             {filteredReservations.map(item => (
               <View key={item.id} style={styles.reservationCard}>
-                <View style={styles.reservationInfo}>
+                <TouchableOpacity
+                  style={styles.reservationInfo}
+                  disabled={item.reservationId == null}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name} 신청 상세 보기`}
+                  onPress={() => navigation.navigate('PartyReservationDetail', {
+                    reservationId: item.reservationId, partyTitle, partyDate: selectedDate,
+                  })}>
                   <View style={styles.nameRow}>
                     <Text style={[FONTS.fs_16_semibold, styles.nameText]}>
                       {item.name}
@@ -489,7 +500,7 @@ const PastReservationList = () => {
                       {item.phone}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   activeOpacity={0.8}
